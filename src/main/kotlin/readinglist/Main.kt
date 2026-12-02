@@ -1,14 +1,8 @@
 package readinglist
 
-import java.io.PrintStream
+import readinglist.cli.runCli
 import kotlin.system.exitProcess
 
-fun main() {
-    exitProcess(runCli(System.err))
-}
-
-internal fun runCli(error: PrintStream): Int {
-    error.println("Usage: reading-list-cli")
-    error.println("No commands are implemented yet.")
-    return 2
+fun main(args: Array<String>) {
+    exitProcess(runCli(args.toList(), System.out, System.err))
 }

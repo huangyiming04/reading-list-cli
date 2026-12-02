@@ -1,6 +1,6 @@
 # Reading List CLI
 
-A Kotlin command-line project for tracking books you want to read, are reading, or have finished. The domain model and JSON store are implemented. The CLI currently prints usage to standard error and exits with status `2`.
+A Kotlin command-line tool for keeping a reading list. Add books, view the queue, inspect one book, and remove entries. The list is stored locally as JSON.
 
 ## Build and run
 
@@ -12,7 +12,7 @@ Run these commands from the repository root. In PowerShell:
 .\gradlew.bat clean build
 .\gradlew.bat test ktlintCheck jacocoTestReport
 .\gradlew.bat installDist
-.\build\install\reading-list-cli\bin\reading-list-cli.bat
+.\build\install\reading-list-cli\bin\reading-list-cli.bat --help
 ```
 
 In Bash, including Git Bash on Windows:
@@ -21,16 +21,47 @@ In Bash, including Git Bash on Windows:
 ./gradlew clean build
 ./gradlew test ktlintCheck jacocoTestReport
 ./gradlew installDist
-./build/install/reading-list-cli/bin/reading-list-cli
+./build/install/reading-list-cli/bin/reading-list-cli --help
 ```
 
 If the network requires an HTTPS proxy, pass `-Dhttps.proxyHost` and `-Dhttps.proxyPort` through `GRADLE_OPTS`.
 
 The wrapper pins Gradle 9.7.1 and checks the distribution's SHA-256. Kotlin JVM 2.4.0 uses `jvmToolchain(25)`. The build was verified on JDK 25.0.5, and `javap` confirmed that the generated classes target Java 25. Running the installed CLI also requires Java 25 or later. The version catalog and lockfiles record the plugin and library versions.
 
+## Usage
+
+Use the installed launcher shown above in place of `reading-list-cli` if it is not on `PATH`.
+
+```bash
+reading-list-cli add "The Lantern Archive" --author "Example Author" --tag classic --tag fiction
+reading-list-cli list --status to-read --tag classic
+reading-list-cli show abcd
+reading-list-cli remove abcd
+```
+
+`add` prints the new UUID. For `show` and `remove`, replace `abcd` with that UUID or a unique prefix of at least four characters. UUIDs and prefixes are case-insensitive. An ambiguous prefix reports all matching IDs and titles without changing the list. `show` and `remove` print the book's details.
+
+`list` shows one row per book in reading queue order. Both options are optional, and giving both combines them. Status names are `to-read`, `reading`, and `finished`, with any letter case. `TO-READ` works; `TO_READ` and `READ` do not.
+
+A token starting with `-` is never read as a separate option value. Use `=` for a literal value such as `--tag=--fiction`. To add a title starting with `-`, put the options before `--`: `reading-list-cli add --author "Writer" -- "-Notes"`.
+
+Displayed book fields escape backslashes, line breaks, and control characters. A literal `|` is displayed as `\u007c`, leaving ` | ` unambiguous as the list column separator. Display escaping does not change the stored values.
+
+Command results and explicit help go to standard output. Errors and the usage shown after invalid input go to standard error. Run `reading-list-cli --help` for all commands or `reading-list-cli add --help` for one command. Help and usage errors do not open the data store.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Success or explicit help |
+| `1` | Usage error, including no command, missing arguments, or invalid options |
+| `2` | Operation failed, such as a missing book, ambiguous prefix, rejected change, or failure to open, read, or save the data store |
+
+The default data file is `~/.reading-list-cli/reading-list.json` under the current user's home directory.
+
+The CLI keeps parsing and execution separate: the command table declares each operand and option, and maps validated arguments to a typed command. The executor handles storage, UUID resolution, and output.
+
 ## Tests and reports
 
-`build` runs JUnit 5 tests and ktlint checks, and generates the JaCoCo report. The current build passes 23 tests with zero ktlint findings. JaCoCo reports 98.5% overall line coverage (192/195), 93.1% overall instruction coverage (1297/1393), 100% domain line coverage (91/91), and 98.0% storage line coverage (98/100).
+`build` runs JUnit 5 tests and ktlint checks, and generates the JaCoCo report. The current build passes 74 tests with zero ktlint findings. JaCoCo reports 98.1% overall line coverage (356/363), 97.7% CLI package line coverage (167/171), 100% domain line coverage (91/91), and 98.0% storage line coverage (98/100).
 
 - Tests: `build/reports/tests/test/index.html`
 - Static analysis: `build/reports/ktlint/`
@@ -55,7 +86,7 @@ Use a regular file as the target. When the final path component is a symbolic li
 
 ```text
 gradle/                     Wrapper and version catalog
-src/main/kotlin/readinglist CLI entry point, domain, and storage
+src/main/kotlin/readinglist CLI entry point, command parser, domain, and storage
 src/test/kotlin/readinglist Unit and storage tests
 build.gradle.kts            Build and verification tasks
 *.lockfile                  Resolved dependency versions

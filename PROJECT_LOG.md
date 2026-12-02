@@ -17,3 +17,10 @@ Record decisions, why they were made, and what was verified.
 - Chose versioned UTF-8 JSON because a small list is easy to inspect in that format. Separate storage records let the file format evolve without changing the domain model. Saving a complete temporary file before atomic replacement avoids leaving half-written data at the main path. Invalid files cause an error and are preserved.
 - Pinned kotlinx.serialization 1.11.0. Maven metadata showed that 1.12.0 and 1.13.0 depend on Kotlin's 2.4.10 standard library. Version 1.11.0 works with the existing Kotlin 2.4.0 build.
 - Verified round trips, snapshot replacement, corrupt-file handling, tag lookup, and queue ordering. All 18 tests passed, domain line coverage reached 100%, and ktlint reported zero findings.
+
+## 2026-12-02: First CLI commands
+
+- Wrote the argument parser by hand for `add`, `list`, `show`, and `remove`. A small command table makes operand and option rules easy to trace and test without a CLI dependency. The parser returns typed commands and does not access storage or print.
+- Used exit code `1` for inputs a user can correct before the command runs and `2` for valid commands that fail during execution. Successful commands and explicit help return `0`. Separating results on standard output from guidance on standard error lets scripts capture an added UUID directly.
+- Allowed full UUIDs and case-insensitive prefixes of at least four characters so IDs are practical to type. Prefix matching needs the live reading list, so it runs after parsing. A collision reports all candidates in UUID order and does not choose or remove a book.
+- Verified the commands against temporary JSON files. The suite passed 35 parser cases, seven CLI integration tests, and 22 existing domain and storage tests. Total line coverage was 98.5%, and ktlint reported no findings.
