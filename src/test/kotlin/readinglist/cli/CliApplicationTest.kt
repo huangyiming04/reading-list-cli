@@ -11,6 +11,7 @@ import readinglist.domain.ReadingList
 import readinglist.domain.ReadingStatus
 import readinglist.storage.JsonReadingListStore
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
@@ -105,9 +106,11 @@ internal class CliApplicationTest {
 
     @Test
     fun `ambiguous prefixes list stable candidates and never remove either book`() {
-        val first = book("abcd1111-0000-4000-8000-000000000001", "First")
+        val first = book("abcd1111-0000-4000-8000-000000000001", "First", earlier.plusSeconds(1))
         val second = book("abcd2222-0000-4000-8000-000000000002", "Second")
-        JsonReadingListStore(path).save(ReadingList.restore(listOf(second, first)))
+        val list = ReadingList.restore(listOf(first, second))
+        assertEquals(listOf(second, first), list.readingQueue())
+        JsonReadingListStore(path).save(list)
         val savedBytes = Files.readAllBytes(path)
         val error = "Error: Ambiguous book ID 'abcd': ${first.id} (First), ${second.id} (Second)\n"
 
@@ -144,7 +147,13 @@ internal class CliApplicationTest {
         assertEquals(2, result.exit)
         assertEquals("", result.stdout)
         assertTrue(result.stderr.startsWith("Error: "))
-        assertEquals(1, result.stderr.trimEnd().lines().size)
+        assertEquals(
+            1,
+            result.stderr
+                .trimEnd()
+                .lines()
+                .size,
+        )
     }
 
     @Test
@@ -178,6 +187,24 @@ internal class CliApplicationTest {
     }
 
     @Test
+    fun `a failed replacement after loading prints no result and preserves the original bytes`() {
+        val original = book("abcd1111-0000-4000-8000-000000000001", "Original")
+        JsonReadingListStore(path).save(ReadingList.restore(listOf(original)))
+        val savedBytes = Files.readAllBytes(path)
+        val store =
+            JsonReadingListStore(path) { temporary, target ->
+                assertEquals(path, target)
+                assertTrue(JsonReadingListStore(temporary).load().readingQueue().isEmpty())
+                throw IOException("Simulated move failure.")
+            }
+
+        val result = invoke("remove", original.id.toString(), openStore = { store })
+
+        assertEquals(Result(2, "", "Error: Cannot save reading list at $path: Simulated move failure.\n"), result)
+        assertArrayEquals(savedBytes, Files.readAllBytes(path))
+    }
+
+    @Test
     fun `a storage failure produces no result and leaves the snapshot alone`() {
         val bytes = """{"version":1 "books":[]}""".toByteArray()
         Files.write(path, bytes)
@@ -193,7 +220,8 @@ internal class CliApplicationTest {
     private fun book(
         id: String,
         title: String,
-    ): Book = Book.restore(UUID.fromString(id), title, "Writer", emptyList(), ReadingStatus.TO_READ, earlier, null)
+        addedAt: Instant = earlier,
+    ): Book = Book.restore(UUID.fromString(id), title, "Writer", emptyList(), ReadingStatus.TO_READ, addedAt, null)
 
     private fun invoke(
         vararg args: String,

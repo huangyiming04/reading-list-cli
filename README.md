@@ -61,7 +61,7 @@ The CLI keeps parsing and execution separate: the command table declares each op
 
 ## Tests and reports
 
-`build` runs JUnit 5 tests and ktlint checks, and generates the JaCoCo report. The current build passes 64 tests with zero ktlint findings. JaCoCo reports 98.5% overall line coverage (339/344), 98.7% CLI package line coverage (150/152), 100% domain line coverage (91/91), and 98.0% storage line coverage (98/100).
+`build` runs JUnit 5 tests and ktlint checks, and generates the JaCoCo report. The current build passes 74 tests with zero ktlint findings. JaCoCo reports 98.1% overall line coverage (356/363), 97.7% CLI package line coverage (167/171), 100% domain line coverage (91/91), and 98.0% storage line coverage (98/100).
 
 - Tests: `build/reports/tests/test/index.html`
 - Static analysis: `build/reports/ktlint/`
