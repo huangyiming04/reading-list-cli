@@ -45,6 +45,8 @@ reading-list-cli remove abcd
 
 A token starting with `-` is never read as a separate option value. Use `=` for a literal value such as `--tag=--fiction`. To add a title starting with `-`, put the options before `--`: `reading-list-cli add --author "Writer" -- "-Notes"`.
 
+Displayed book fields escape backslashes, line breaks, and control characters. A literal `|` is displayed as `\u007c`, leaving ` | ` unambiguous as the list column separator. Display escaping does not change the stored values.
+
 Command results and explicit help go to standard output. Errors and the usage shown after invalid input go to standard error. Run `reading-list-cli --help` for all commands or `reading-list-cli add --help` for one command. Help and usage errors do not open the data store.
 
 | Exit code | Meaning |

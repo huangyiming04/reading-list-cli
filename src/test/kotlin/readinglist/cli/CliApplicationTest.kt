@@ -74,6 +74,36 @@ internal class CliApplicationTest {
     }
 
     @Test
+    fun `list and show escape separators and control characters from an existing snapshot`() {
+        val list = ReadingList()
+        val book =
+            list.add(
+                "Line\nBreak | slash\\n\u2028More",
+                "Name\rAlias\t\u001b\u007f\u0085|",
+                listOf("tag\nline|"),
+                earlier,
+            )
+        JsonReadingListStore(path).save(list)
+        val savedBytes = Files.readAllBytes(path)
+        val title = """Line\nBreak \u007c slash\\n\u2028More"""
+        val author = """Name\rAlias\t\u001b\u007f\u0085\u007c"""
+
+        assertEquals(Result(0, "${book.id} | to-read | $title | $author\n", ""), invoke("list"))
+        val details =
+            """
+            ID: ${book.id}
+            Title: $title
+            Author: $author
+            Status: to-read
+            Tags: tag\nline\u007c
+            Added: $earlier
+            Finished: -
+            """.trimIndent() + "\n"
+        assertEquals(Result(0, details, ""), invoke("show", book.id.toString()))
+        assertArrayEquals(savedBytes, Files.readAllBytes(path))
+    }
+
+    @Test
     fun `ambiguous prefixes list stable candidates and never remove either book`() {
         val first = book("abcd1111-0000-4000-8000-000000000001", "First")
         val second = book("abcd2222-0000-4000-8000-000000000002", "Second")

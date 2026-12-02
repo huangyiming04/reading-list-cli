@@ -76,7 +76,7 @@ private fun execute(
             val books = command.tag?.let(list::findByTag) ?: list.readingQueue()
             books
                 .filter { command.status == null || it.status == command.status }
-                .joinToString("\n") { "${it.id} | ${it.status.cliName} | ${it.title} | ${it.author}" }
+                .joinToString("\n") { "${it.id} | ${it.status.cliName} | ${it.title.displayField()} | ${it.author.displayField()}" }
                 .ifEmpty { "No books found." }
         }
 
@@ -112,7 +112,7 @@ private fun findBook(
         }
 
         else -> {
-            val candidates = matches.sortedBy { it.id.toString() }.joinToString(", ") { "${it.id} (${it.title})" }
+            val candidates = matches.sortedBy { it.id.toString() }.joinToString(", ") { "${it.id} (${it.title.displayField()})" }
             throw IllegalArgumentException("Ambiguous book ID '$id': $candidates")
         }
     }
@@ -121,10 +121,29 @@ private fun findBook(
 private fun Book.details(): String =
     listOf(
         "ID: $id",
-        "Title: $title",
-        "Author: $author",
+        "Title: ${title.displayField()}",
+        "Author: ${author.displayField()}",
         "Status: ${status.cliName}",
-        "Tags: ${tags.sorted().joinToString(", ").ifEmpty { "-" }}",
+        "Tags: ${tags.sorted().joinToString(", ") { it.displayField() }.ifEmpty { "-" }}",
         "Added: $addedAt",
         "Finished: ${finishedAt ?: "-"}",
     ).joinToString("\n")
+
+private fun String.displayField(): String =
+    buildString {
+        for (character in this@displayField) {
+            when (character) {
+                '\\' -> append("\\\\")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> {
+                    if (character.isISOControl() || character in "|\u2028\u2029") {
+                        append("\\u").append(character.code.toString(16).padStart(4, '0'))
+                    } else {
+                        append(character)
+                    }
+                }
+            }
+        }
+    }
