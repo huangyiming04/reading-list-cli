@@ -3,6 +3,7 @@ package readinglist.cli
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -23,7 +24,7 @@ internal class CliApplicationTest {
     lateinit var directory: Path
 
     private val path: Path get() = directory.resolve("reading-list.json")
-    private val earlier = Instant.parse("2026-12-02T09:00:00Z")
+    private val earlier = Instant.parse("2020-01-01T09:00:00Z")
 
     @Test
     fun `add list show and remove persist across invocations`() {
@@ -75,6 +76,136 @@ internal class CliApplicationTest {
     }
 
     @Test
+    fun `progress changes reorder the queue by status then addition time and UUID`() {
+        val older = book("eeee1000-0000-4000-8000-000000000001", "Older", earlier)
+        val waitingA = book("cccc1000-0000-4000-8000-000000000002", "Waiting A", earlier.plusSeconds(1))
+        val waitingB = book("dddd1000-0000-4000-8000-000000000003", "Waiting B", waitingA.addedAt)
+        val newer = book("aaaa1000-0000-4000-8000-000000000004", "Newer", earlier.plusSeconds(2))
+        val active = book("bbbb1000-0000-4000-8000-000000000005", "Active", earlier.plusSeconds(3))
+        val initial = listOf(active, waitingB, newer, older, waitingA)
+        JsonReadingListStore(path).save(ReadingList.restore(initial))
+
+        val before = listOf(older, waitingA, waitingB, newer, active).joinToString("") { row(it) }
+        assertEquals(Result(0, before, ""), invoke("list"))
+        for (book in listOf(older, newer, active)) {
+            val started = invoke("start", book.id.toString().take(4))
+            assertEquals(0, started.exit, started.stderr)
+            assertEquals("", started.stderr)
+            assertTrue(started.stdout.contains("\nStatus: reading\n"))
+        }
+        for (book in listOf(newer, older)) {
+            val finished = invoke("finish", book.id.toString())
+            assertEquals(0, finished.exit, finished.stderr)
+            assertEquals("", finished.stderr)
+            assertTrue(finished.stdout.contains("\nStatus: finished\n"))
+            val saved = requireNotNull(JsonReadingListStore(path).load().find(book.id))
+            assertTrue(requireNotNull(saved.finishedAt) >= book.addedAt)
+        }
+        val after = row(active, "reading") + row(waitingA) + row(waitingB) + row(older, "finished") + row(newer, "finished")
+        assertEquals(Result(0, after, ""), invoke("list"))
+    }
+
+    @Test
+    fun `repeating start or finish succeeds without rewriting the snapshot or completion time`() {
+        val original = book("abcd1111-0000-4000-8000-000000000001", "Original")
+        JsonReadingListStore(path).save(ReadingList.restore(listOf(original)))
+
+        for (command in listOf("start", "finish")) {
+            val changed = invoke(command, "abcd")
+            assertEquals(0, changed.exit, changed.stderr)
+            assertEquals("", changed.stderr)
+            val bytes = addTrailingWhitespace()
+
+            assertEquals(changed, invoke(command, "abcd"))
+            assertArrayEquals(bytes, Files.readAllBytes(path))
+        }
+        assertTrue(invoke("show", "abcd").stdout.contains("\nStatus: finished\n"))
+    }
+
+    @Test
+    fun `illegal progress reports the current status and next step without writing`() {
+        val book = book("abcd1111-0000-4000-8000-000000000001", "Original")
+        JsonReadingListStore(path).save(ReadingList.restore(listOf(book)))
+        val waiting = Files.readAllBytes(path)
+
+        assertEquals(
+            Result(2, "", "Error: Cannot move book ${book.id} from to-read to finished. Run 'start ${book.id}' first.\n"),
+            invoke("finish", "abcd"),
+        )
+        assertArrayEquals(waiting, Files.readAllBytes(path))
+        assertEquals(0, invoke("start", "abcd").exit)
+        assertEquals(0, invoke("finish", "abcd").exit)
+        val complete = Files.readAllBytes(path)
+
+        assertEquals(
+            Result(2, "", "Error: Cannot move book ${book.id} from finished to reading. No further progress is allowed.\n"),
+            invoke("start", "abcd"),
+        )
+        assertArrayEquals(complete, Files.readAllBytes(path))
+    }
+
+    @Test
+    fun `retag updates queue entries and only the affected tag memberships`() {
+        val list = ReadingList()
+        val changed = list.add("To Retag", "Writer", listOf("old", "fiction", "conflict"), earlier)
+        val unaffected = list.add("Other", "Writer", listOf("old", "reference"), earlier.plusSeconds(1))
+        JsonReadingListStore(path).save(list)
+        val id = changed.id.toString()
+        val original = addTrailingWhitespace()
+
+        for (options in listOf(listOf("--add", " FICTION "), listOf("--remove", "missing"))) {
+            val noOp = invoke("retag", id, *options.toTypedArray())
+            assertEquals(0, noOp.exit)
+            assertEquals("", noOp.stderr)
+            assertTrue(noOp.stdout.contains("\nTags: conflict, fiction, old\n"))
+            assertArrayEquals(original, Files.readAllBytes(path))
+        }
+
+        val edited = invoke("retag", id, "--add", " NEW ", "--add", "CONFLICT", "--remove", "OLD", "--remove", "conflict")
+        assertEquals(0, edited.exit)
+        assertEquals("", edited.stderr)
+        assertTrue(edited.stdout.contains("\nTags: fiction, new\n"))
+        assertEquals(Result(0, row(unaffected), ""), invoke("list", "--tag", "old"))
+        assertEquals(Result(0, row(changed), ""), invoke("list", "--tag", "new"))
+        assertEquals(Result(0, "No books found.\n", ""), invoke("list", "--tag", "conflict"))
+
+        val updatedList = JsonReadingListStore(path).load()
+        val queued = updatedList.readingQueue().first()
+        assertSame(updatedList.find(changed.id), queued)
+        assertEquals(setOf("fiction", "new"), queued.tags)
+        assertEquals(unaffected, updatedList.readingQueue().last())
+    }
+
+    @Test
+    fun `search matches substrings in title or author in queue order and does not search tags`() {
+        val list = ReadingList()
+        val byTitle = list.add("Field Atlas", "Writer", addedAt = earlier)
+        val byAuthor = list.add("Ocean Plan", "Atlas Group", addedAt = earlier.plusSeconds(1))
+        list.add("Plain", "Writer", listOf("atlas"), earlier)
+        list.changeStatus(byAuthor.id, ReadingStatus.READING)
+        JsonReadingListStore(path).save(list)
+
+        assertEquals(Result(0, row(byAuthor, "reading") + row(byTitle), ""), invoke("search", "tLa"))
+        assertEquals(Result(0, "No books found.\n", ""), invoke("search", "missing"))
+        assertEquals(Result(1, "", "Error: Missing <text>.\nUsage: reading-list-cli search <text>\n"), invoke("search"))
+    }
+
+    @Test
+    fun `finished and fiction filters exclude books that satisfy only one condition`() {
+        val list = ReadingList()
+        val fiction = list.add("A Tale", "Writer", listOf("fiction"), earlier)
+        val finishedOnly = list.add("A Reference", "Writer", listOf("reference"), earlier)
+        list.add("Unread Tale", "Writer", listOf("fiction"), earlier)
+        for (book in listOf(fiction, finishedOnly)) {
+            list.changeStatus(book.id, ReadingStatus.READING)
+            list.finishReading(book.id, earlier)
+        }
+        JsonReadingListStore(path).save(list)
+
+        assertEquals(Result(0, row(fiction, "finished"), ""), invoke("list", "--status", "finished", "--tag", "fiction"))
+    }
+
+    @Test
     fun `list and show escape separators and control characters from an existing snapshot`() {
         val list = ReadingList()
         val book =
@@ -114,8 +245,17 @@ internal class CliApplicationTest {
         val savedBytes = Files.readAllBytes(path)
         val error = "Error: Ambiguous book ID 'abcd': ${first.id} (First), ${second.id} (Second)\n"
 
-        for (command in listOf("show", "remove")) {
-            assertEquals(Result(2, "", error), invoke(command, "ABCD"))
+        val attempts =
+            listOf(
+                listOf("show"),
+                listOf("remove"),
+                listOf("start"),
+                listOf("finish"),
+                listOf("retag", "--add", "extra"),
+            )
+        for (command in attempts) {
+            assertEquals(Result(2, "", error), invoke(*(command + "ABCD").toTypedArray()))
+            assertEquals(Result(2, "", "Error: No book matches ID: bbbb\n"), invoke(*(command + "bbbb").toTypedArray()))
         }
         assertArrayEquals(savedBytes, Files.readAllBytes(path))
 
@@ -222,6 +362,17 @@ internal class CliApplicationTest {
         title: String,
         addedAt: Instant = earlier,
     ): Book = Book.restore(UUID.fromString(id), title, "Writer", emptyList(), ReadingStatus.TO_READ, addedAt, null)
+
+    private fun row(
+        book: Book,
+        status: String = "to-read",
+    ): String = "${book.id} | $status | ${book.title} | ${book.author}\n"
+
+    private fun addTrailingWhitespace(): ByteArray {
+        val bytes = (Files.readString(path) + "\n").toByteArray()
+        Files.write(path, bytes)
+        return bytes
+    }
 
     private fun invoke(
         vararg args: String,
