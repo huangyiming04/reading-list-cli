@@ -20,9 +20,15 @@ class ReadingListStorageException(
     cause: Throwable,
 ) : IOException(message, cause)
 
-class JsonReadingListStore(
-    path: Path = Path.of(System.getProperty("user.home"), ".reading-list-cli", "reading-list.json"),
+class JsonReadingListStore internal constructor(
+    path: Path,
+    private val replaceFile: (temporary: Path, target: Path) -> Unit,
 ) {
+    constructor(path: Path = Path.of(System.getProperty("user.home"), ".reading-list-cli", "reading-list.json")) : this(
+        path,
+        { temporary, target -> Files.move(temporary, target, ATOMIC_MOVE, REPLACE_EXISTING) },
+    )
+
     private val path = path.toAbsolutePath().normalize()
 
     fun load(): ReadingList {
@@ -76,7 +82,7 @@ class JsonReadingListStore(
         try {
             Files.writeString(temporary, contents)
             FileChannel.open(temporary, WRITE).use { it.force(true) }
-            Files.move(temporary, path, ATOMIC_MOVE, REPLACE_EXISTING)
+            replaceFile(temporary, path)
         } catch (error: IOException) {
             try {
                 Files.deleteIfExists(temporary)

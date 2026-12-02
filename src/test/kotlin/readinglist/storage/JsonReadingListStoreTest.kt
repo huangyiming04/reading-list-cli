@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.assertAll
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.io.TempDir
 import readinglist.domain.Book
 import readinglist.domain.ReadingList
 import readinglist.domain.ReadingStatus
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
@@ -69,6 +71,31 @@ class JsonReadingListStoreTest {
         store.save(list)
 
         assertEquals(listOf(replacement), JsonReadingListStore(path).load().readingQueue())
+        assertEquals(listOf(path), Files.list(directory).use { it.toList() })
+    }
+
+    @Test
+    fun `failed final move preserves the previous bytes and removes the complete temporary snapshot`() {
+        val path = directory.resolve("reading-list.json")
+        val original = ReadingList().apply { add("Original", "Author") }
+        JsonReadingListStore(path).save(original)
+        val originalBytes = Files.readAllBytes(path)
+        val replacement = ReadingList().apply { add("Replacement", "Author") }
+        val moveFailure = IOException("Simulated atomic move failure.")
+        val store =
+            JsonReadingListStore(path) { temporary, target ->
+                assertEquals(path, target)
+                assertEquals(directory, temporary.parent)
+                assertEquals(replacement.readingQueue(), JsonReadingListStore(temporary).load().readingQueue())
+                assertArrayEquals(originalBytes, Files.readAllBytes(target))
+                throw moveFailure
+            }
+
+        val error = assertThrows(ReadingListStorageException::class.java) { store.save(replacement) }
+
+        assertTrue(error.message.orEmpty().startsWith("Cannot save reading list at $path:"))
+        assertSame(moveFailure, error.cause)
+        assertArrayEquals(originalBytes, Files.readAllBytes(path))
         assertEquals(listOf(path), Files.list(directory).use { it.toList() })
     }
 
