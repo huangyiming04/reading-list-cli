@@ -133,10 +133,22 @@ private fun String.displayField(): String =
     buildString {
         for (character in this@displayField) {
             when (character) {
-                '\\' -> append("\\\\")
-                '\n' -> append("\\n")
-                '\r' -> append("\\r")
-                '\t' -> append("\\t")
+                '\\' -> {
+                    append("\\\\")
+                }
+
+                '\n' -> {
+                    append("\\n")
+                }
+
+                '\r' -> {
+                    append("\\r")
+                }
+
+                '\t' -> {
+                    append("\\t")
+                }
+
                 else -> {
                     if (character.isISOControl() || character in "|\u2028\u2029") {
                         append("\\u").append(character.code.toString(16).padStart(4, '0'))
