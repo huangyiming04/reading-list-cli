@@ -30,7 +30,7 @@ The wrapper pins Gradle 9.7.1 and checks the distribution's SHA-256. Kotlin JVM 
 
 ## Tests and reports
 
-`build` runs JUnit 5 tests and ktlint checks, and generates the JaCoCo report. The current build passes 18 tests with zero ktlint findings. JaCoCo reports 93.9% overall line coverage (168/179), 92.0% overall instruction coverage (1189/1293), 100% domain line coverage (89/89), and 88.4% storage line coverage (76/86).
+`build` runs JUnit 5 tests and ktlint checks, and generates the JaCoCo report. The current build passes 23 tests with zero ktlint findings. JaCoCo reports 98.5% overall line coverage (192/195), 93.1% overall instruction coverage (1297/1393), 100% domain line coverage (91/91), and 98.0% storage line coverage (98/100).
 
 - Tests: `build/reports/tests/test/index.html`
 - Static analysis: `build/reports/ktlint/`
@@ -47,7 +47,9 @@ Books progress from `TO_READ` to `READING` to `FINISHED`. A book cannot skip a s
 
 `readinglist.storage` maps domain objects to separate versioned records. The store writes UTF-8 JSON with top-level `version` and `books` fields and ISO 8601 timestamps. Jackson Core checks JSON syntax and rejects duplicate keys before Kotlin serialization decodes the records. Loading rebuilds the in-memory indexes. The default file is `~/.reading-list-cli/reading-list.json`; pass another `Path` to `JsonReadingListStore` to change it.
 
-A save writes and flushes a complete snapshot to a temporary file in the target directory, then atomically replaces the target. If the file system does not support atomic replacement, the save fails. A missing file loads as an empty list. Invalid or unreadable data produces an error with the file path and cause, and the store refuses to overwrite it. Atomic replacement protects a single write; separate processes can still overwrite each other's changes.
+A save checks the existing file before it writes and flushes a complete snapshot to a temporary file in the target directory. It then atomically replaces the target, or fails if the file system does not support atomic replacement. A missing file loads as an empty list. If the check finds invalid or unreadable data, the save fails and leaves the file in place. There is no lock between validation and replacement: another process can change the file in that window, and that change can be overwritten.
+
+Use a regular file as the target. When the final path component is a symbolic link, loading follows the link but saving can replace the link itself rather than updating its target.
 
 ## Repository layout
 
