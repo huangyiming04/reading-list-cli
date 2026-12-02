@@ -1,9 +1,19 @@
 # Project log
 
+Record decisions, why they were made, and what was verified.
+
 ## 2026-12-02: Build baseline
 
-- Used one Gradle project and the standard `src/main` and `src/test` directories. The CLI and its tests need neither extra modules nor custom source directories.
-- Pinned Gradle 9.7.1 and its distribution checksum. Kept Kotlin JVM 2.4.0 with JDK 25.0.5 once `clean build` passed and `javap` confirmed Java 25 bytecode. The explicit Java toolchain fixes the target across machines.
-- Verified the wrapper's download with an empty cache by supplying HTTPS proxy settings for the session. The proxy settings are not part of the repository.
-- Chose ktlint because it checks the application, tests, and Kotlin build scripts. Its first check found inconsistent line breaks in a call chain. Formatting the script resolved both findings without adding suppressions.
-- Added JaCoCo to the build. The baseline test covered 3 of 4 lines and 8 of 19 instructions; the installed CLI was launched separately to verify its usage text and exit status.
+- Used one Gradle project with the default `src/main` and `src/test` layouts. The CLI and its tests need no additional modules or source-directory configuration.
+- Pinned Gradle 9.7.1 and its distribution checksum. Kept Kotlin JVM 2.4.0 and the installed JDK 25.0.5 after `clean build` passed and `javap` confirmed Java 25 bytecode. Setting the toolchain explicitly keeps the compiler target consistent across machines.
+- Used session-level HTTPS proxy settings to verify the wrapper download with an empty wrapper cache. No proxy settings were added to the repository.
+- Chose ktlint to check both Kotlin sources and build scripts. Its first run found inconsistent line breaks in a call chain. Formatting the script resolved them without suppressing rules.
+- Added JaCoCo reports to the build. The baseline test covered 3 of 4 lines and 8 of 19 instructions. A separate launch of the installed CLI verified its usage output and exit status.
+
+## 2026-12-02: Domain and storage
+
+- Kept state changes forward-only: to read, reading, then finished. This ties the completion time to one explicit finish operation. Repeating the current state leaves the original completion time intact.
+- Used a tag index so queries only look up matching books. Used a sorted tree so the queue can be listed in the same order after each update: reading first, then to read, then finished. The earliest addition comes first within each state, and UUID breaks ties.
+- Chose versioned UTF-8 JSON because a small list is easy to inspect in that format. Separate storage records let the file format evolve without changing the domain model. Saving a complete temporary file before atomic replacement avoids leaving half-written data at the main path. Invalid files cause an error and are preserved.
+- Pinned kotlinx.serialization 1.11.0. Maven metadata showed that 1.12.0 and 1.13.0 depend on Kotlin's 2.4.10 standard library. Version 1.11.0 works with the existing Kotlin 2.4.0 build.
+- Verified round trips, snapshot replacement, corrupt-file handling, tag lookup, and queue ordering. All 18 tests passed, domain line coverage reached 100%, and ktlint reported zero findings.
