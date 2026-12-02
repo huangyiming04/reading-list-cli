@@ -2,6 +2,7 @@ package readinglist.cli
 
 import readinglist.domain.Book
 import readinglist.domain.ReadingList
+import readinglist.domain.ReadingStatus
 import readinglist.storage.JsonReadingListStore
 import java.io.IOException
 import java.io.PrintStream
@@ -74,10 +75,7 @@ private fun execute(
 
         is Command.ListBooks -> {
             val books = command.tag?.let(list::findByTag) ?: list.readingQueue()
-            books
-                .filter { command.status == null || it.status == command.status }
-                .joinToString("\n") { "${it.id} | ${it.status.cliName} | ${it.title.displayField()} | ${it.author.displayField()}" }
-                .ifEmpty { "No books found." }
+            books.filter { command.status == null || it.status == command.status }.rows()
         }
 
         is Command.Show -> {
@@ -89,8 +87,67 @@ private fun execute(
             store.save(list)
             book.details()
         }
+
+        is Command.Start -> {
+            changeProgress(list, store, command.id, ReadingStatus.READING)
+        }
+
+        is Command.Finish -> {
+            changeProgress(list, store, command.id, ReadingStatus.FINISHED)
+        }
+
+        is Command.Retag -> {
+            val current = findBook(list, command.id)
+            val additions = command.additions.map(Book::normalizeTag)
+            val removals = command.removals.map(Book::normalizeTag).toSet()
+            val updated = list.changeTags(current.id, (current.tags + additions) - removals)
+            saveChange(list, store, current, updated)
+        }
+
+        is Command.Search -> {
+            list
+                .readingQueue()
+                .filter { it.title.contains(command.query, ignoreCase = true) || it.author.contains(command.query, ignoreCase = true) }
+                .rows()
+        }
     }
 }
+
+private fun changeProgress(
+    list: ReadingList,
+    store: JsonReadingListStore,
+    id: String,
+    target: ReadingStatus,
+): String {
+    val current = findBook(list, id)
+    if (current.status == target) return current.details()
+
+    require(current.status.canMoveTo(target)) {
+        val nextStep =
+            if (current.status == ReadingStatus.TO_READ) {
+                "Run 'start ${current.id}' first."
+            } else {
+                "No further progress is allowed."
+            }
+        "Cannot move book ${current.id} from ${current.status.cliName} to ${target.cliName}. $nextStep"
+    }
+    val updated = list.changeStatus(current.id, target)
+    return saveChange(list, store, current, updated)
+}
+
+private fun saveChange(
+    list: ReadingList,
+    store: JsonReadingListStore,
+    previous: Book,
+    updated: Book,
+): String {
+    if (updated != previous) store.save(list)
+    return updated.details()
+}
+
+private fun List<Book>.rows(): String =
+    joinToString("\n") { "${it.id} | ${it.status.cliName} | ${it.title.displayField()} | ${it.author.displayField()}" }
+        .ifEmpty { "No books found." }
 
 private fun findBook(
     list: ReadingList,

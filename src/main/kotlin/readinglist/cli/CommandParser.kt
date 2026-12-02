@@ -32,6 +32,24 @@ internal sealed interface Command : ParseResult {
     data class Remove(
         val id: String,
     ) : Command
+
+    data class Start(
+        val id: String,
+    ) : Command
+
+    data class Finish(
+        val id: String,
+    ) : Command
+
+    data class Retag(
+        val id: String,
+        val additions: List<String>,
+        val removals: List<String>,
+    ) : Command
+
+    data class Search(
+        val query: String,
+    ) : Command
 }
 
 internal object CommandParser {
@@ -54,6 +72,19 @@ internal object CommandParser {
                 },
             "show" to CommandSpec("show <id>", operand = "id") { operand, _ -> Command.Show(parseId(requireNotNull(operand))) },
             "remove" to CommandSpec("remove <id>", operand = "id") { operand, _ -> Command.Remove(parseId(requireNotNull(operand))) },
+            "start" to CommandSpec("start <id>", operand = "id") { operand, _ -> Command.Start(parseId(requireNotNull(operand))) },
+            "finish" to CommandSpec("finish <id>", operand = "id") { operand, _ -> Command.Finish(parseId(requireNotNull(operand))) },
+            "retag" to
+                CommandSpec(
+                    "retag <id> [--add <tag>]... [--remove <tag>]...",
+                    operand = "id",
+                    options = mapOf("--add" to Option.REPEATABLE, "--remove" to Option.REPEATABLE),
+                ) { operand, values ->
+                    val id = parseId(requireNotNull(operand))
+                    require(values.isNotEmpty()) { "Specify at least one --add or --remove option." }
+                    Command.Retag(id, values["--add"].orEmpty(), values["--remove"].orEmpty())
+                },
+            "search" to CommandSpec("search <text>", operand = "text") { operand, _ -> Command.Search(requireNotNull(operand)) },
         )
 
     private val usage =
