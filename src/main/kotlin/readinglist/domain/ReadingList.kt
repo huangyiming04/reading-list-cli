@@ -63,16 +63,14 @@ class ReadingList {
     // so statistics never re-scan every book's tags.
     fun statistics(): ReadingStats {
         val countsByStatus = ReadingStatus.entries.associateWithTo(linkedMapOf()) { 0 }
-        var total = 0
         for (book in queue) {
-            total++
             countsByStatus[book.status] = countsByStatus.getValue(book.status) + 1
         }
         val tagCounts =
             idsByTag.entries
                 .map { (tag, ids) -> TagCount(tag, ids.size) }
                 .sortedWith(compareByDescending<TagCount> { it.count }.thenBy { it.tag })
-        return ReadingStats(total, countsByStatus, tagCounts)
+        return ReadingStats(countsByStatus, tagCounts)
     }
 
     private fun updateStatus(
@@ -104,6 +102,7 @@ class ReadingList {
         queue.add(updated)
         booksById[updated.id] = updated
         if (current.tags != updated.tags) {
+            // This gate is where the inverted index is kept in step with the book's tags.
             unindexTags(current)
             indexTags(updated)
         }
