@@ -146,6 +146,7 @@ class ReadingListTest {
         val edited = list.changeTags(first.id, listOf(" NEW ", "new"))
         assertEquals(first.id, edited.id)
         assertEquals(setOf("new"), edited.tags)
+        assertEquals(listOf(edited, second), list.readingQueue())
         assertEquals(listOf(edited), list.findByTag("new"))
         assertEquals(emptyList<Book>(), list.findByTag("old"))
         assertEquals(listOf(second), list.findByTag("shared"))
@@ -162,10 +163,10 @@ class ReadingListTest {
         val oldest = listOf(older.id, tied.id).sorted()
 
         assertEquals(oldest + newer.id, list.readingQueue().map(Book::id))
-        val reading = list.changeStatus(newer.id, ReadingStatus.READING)
-        assertEquals(listOf(reading.id) + oldest, list.readingQueue().map(Book::id))
-        list.finishReading(newer.id, newer.addedAt)
-        assertEquals(oldest + newer.id, list.readingQueue().map(Book::id))
+        val reading = list.changeStatus(older.id, ReadingStatus.READING)
+        assertEquals(listOf(reading.id, tied.id, newer.id), list.readingQueue().map(Book::id))
+        val finished = list.finishReading(older.id, older.addedAt)
+        assertEquals(listOf(tied, newer, finished), list.readingQueue())
         list.remove(older.id)
         assertEquals(listOf(tied.id, newer.id), list.readingQueue().map(Book::id))
     }
