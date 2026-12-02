@@ -62,6 +62,22 @@ class ReadingListTest {
     }
 
     @Test
+    fun `duplicate detection and tag lookup compare lowercase forms rather than folding sigma variants`() {
+        val uppercase = "\u039f\u03a3"
+        val finalSigma = "\u03bf\u03c2"
+        val regularSigma = "\u03bf\u03c3"
+        val original = list.add(uppercase, "Author", listOf(uppercase))
+
+        assertThrows(IllegalArgumentException::class.java) { list.add(finalSigma, "Author") }
+        val distinct = list.add(regularSigma, "Author", listOf(regularSigma))
+
+        assertEquals(setOf(finalSigma), original.tags)
+        assertEquals(listOf(original), list.findByTag(" $uppercase "))
+        assertEquals(listOf(original), list.findByTag(finalSigma))
+        assertEquals(listOf(distinct), list.findByTag(regularSigma))
+    }
+
+    @Test
     fun `status changes advance one step and preserve id and completion time on retries`() {
         val book = list.add("Book", "Author", addedAt = start)
         val started = list.changeStatus(book.id, ReadingStatus.READING)

@@ -38,7 +38,7 @@ The wrapper pins Gradle 9.7.1 and checks the distribution's SHA-256. Kotlin JVM 
 
 ## Domain and storage
 
-`readinglist.domain` owns validation and reading rules without depending on the CLI or file storage. `ReadingList` gives each book a stable UUID. Titles and authors are trimmed and must not be blank. An entry with the same title and author is a duplicate, regardless of case. Tags are trimmed, lowercased, and deduplicated. Blank tags are rejected.
+`readinglist.domain` owns validation and reading rules without depending on the CLI or file storage. `ReadingList` gives each book a stable UUID. Titles and authors are trimmed and must not be blank. Entries are duplicates when both title and author match after Kotlin's locale-independent `lowercase()` conversion. Tags use the same conversion after trimming, are deduplicated, and must not be blank. This comparison is not full Unicode case folding: Greek final sigma and regular sigma can remain distinct.
 
 Books progress from `TO_READ` to `READING` to `FINISHED`. A book cannot skip a state or move backward. Starting to read takes no timestamp because the list only tracks addition and completion. Finishing records the current time by default; `finishReading` also accepts an explicit completion time, which cannot precede addition. Setting the current state again leaves the book and its timestamps unchanged.
 
