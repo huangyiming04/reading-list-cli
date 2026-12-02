@@ -4,6 +4,7 @@ kotlin = "2.4.0"
 junit = "5.14.4"
 ktlint-engine = "1.8.0"
 ktlint-gradle = "14.0.1"
+jacoco = "0.8.16"
 
 [libraries]
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
