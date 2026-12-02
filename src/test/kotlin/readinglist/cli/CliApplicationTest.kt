@@ -161,7 +161,7 @@ internal class CliApplicationTest {
             assertArrayEquals(original, Files.readAllBytes(path))
         }
 
-        val edited = invoke("retag", id, "--add", " NEW ", "--add", "CONFLICT", "--remove", "OLD", "--remove", "conflict")
+        val edited = invoke("retag", id, "--add", " NEW ", "CONFLICT", "--remove", "OLD", "conflict")
         assertEquals(0, edited.exit)
         assertEquals("", edited.stderr)
         assertTrue(edited.stdout.contains("\nTags: fiction, new\n"))

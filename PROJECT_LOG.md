@@ -30,3 +30,4 @@ Record decisions, why they were made, and what was verified.
 - Made `start` and `finish` idempotent in their target state so a retry succeeds without rewriting the snapshot or replacing a completion time. Illegal transitions report the current state and the next allowed command when there is one.
 - Treated adding an existing tag or removing a missing tag as a no-op so users can reapply a tag change safely. If both options name the same normalized tag, removal wins. That makes the result independent of option order.
 - Used a case-insensitive scan of titles and authors instead of adding a text index. The existing tag index answers exact tag queries and does not index these fields. Iterating over the queue keeps search results in the same order as `list`.
+- Kept `retag` in the existing command table. Each tag option accepts several values after the ID, so multiple tags do not require multiple invocations; repeating the options also works.

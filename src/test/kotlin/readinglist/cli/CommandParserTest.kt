@@ -46,7 +46,7 @@ internal class CommandParserTest {
         private const val GENERAL = "<command> [arguments]"
         private const val ADD = "add <title> --author <author> [--tag <tag>]..."
         private const val LIST = "list [--status to-read|reading|finished] [--tag <tag>]"
-        private const val RETAG = "retag <id> [--add <tag>]... [--remove <tag>]..."
+        private const val RETAG = "retag <id> [--add <tag>...] [--remove <tag>...]"
 
         @JvmStatic
         fun commands(): List<Arguments> =
@@ -79,6 +79,10 @@ internal class CommandParserTest {
                 Arguments.of(
                     listOf("retag", "abcd", "--add", "new", "--remove", "old", "--add=--notes", "--remove", "stale"),
                     Command.Retag("abcd", listOf("new", "--notes"), listOf("old", "stale")),
+                ),
+                Arguments.of(
+                    listOf("retag", "abcd", "--add", "one", "two", "--remove", "alpha", "beta"),
+                    Command.Retag("abcd", listOf("one", "two"), listOf("alpha", "beta")),
                 ),
                 Arguments.of(listOf("search", "partial title"), Command.Search("partial title")),
                 Arguments.of(listOf("search", "--", "-notes"), Command.Search("-notes")),
@@ -139,6 +143,7 @@ internal class CommandParserTest {
                 Arguments.of(listOf("retag", "abcd"), "Specify at least one --add or --remove option.", RETAG),
                 Arguments.of(listOf("retag", "abcd", "--add", "--remove", "old"), "Missing value for --add.", RETAG),
                 Arguments.of(listOf("retag", "abcd", "--remove="), "Missing value for --remove.", RETAG),
+                Arguments.of(listOf("retag", "abcd", "--add", "valid", " "), "The value for --add must not be blank.", RETAG),
                 Arguments.of(listOf("retag", "abcd", "--tag", "fiction"), "Unknown option: --tag", RETAG),
                 Arguments.of(listOf("search"), "Missing <text>.", "search <text>"),
                 Arguments.of(listOf("search", " "), "The text must not be blank.", "search <text>"),

@@ -47,7 +47,7 @@ reading-list-cli remove abcd
 
 `start` moves a book from `to-read` to `reading`. `finish` moves it from `reading` to `finished` and records the completion time. Repeating either command in its target state succeeds without rewriting the file or changing the completion time. Finishing a book that is still `to-read` fails and tells you to start it first.
 
-`retag` requires at least one `--add` or `--remove`. Repeat an option to supply more tags. Tags are trimmed and lowercased before comparison. Adding an existing tag or removing a missing tag succeeds without changing that tag. If a tag appears on both sides, removal wins regardless of option order. If the resulting set is unchanged, the file is not rewritten.
+`retag` requires at least one `--add` or `--remove`. After the ID, give one or more tags per option, such as `--add fiction classic --remove old`, or repeat an option. Tags are trimmed and lowercased before comparison. Adding an existing tag or removing a missing tag succeeds without changing that tag. If a tag appears on both sides, removal wins regardless of option order. If the resulting set is unchanged, the file is not rewritten.
 
 `list` shows one row per book in reading queue order. `--status` and `--tag` are optional. When both are supplied, a book must match both. Status names are `to-read`, `reading`, and `finished`, with any letter case. `TO-READ` works; `TO_READ` and `READ` do not.
 
@@ -71,7 +71,7 @@ The CLI keeps parsing and execution separate: the command table declares each op
 
 ## Tests and reports
 
-`build` runs JUnit 5 tests and ktlint checks, and generates the JaCoCo report. The current build passes 98 tests with zero ktlint findings. JaCoCo reports 98.3% overall line coverage (403/410), 98.2% CLI package line coverage (214/218), 100% domain line coverage (91/91), and 98.0% storage line coverage (98/100).
+`build` runs JUnit 5 tests and ktlint checks, and generates the JaCoCo report. The current build passes 100 tests with zero ktlint findings. JaCoCo reports 98.4% overall line coverage (418/425), 98.3% CLI package line coverage (229/233), 100% domain line coverage (91/91), and 98.0% storage line coverage (98/100).
 
 - Tests: `build/reports/tests/test/index.html`
 - Static analysis: `build/reports/ktlint/`
