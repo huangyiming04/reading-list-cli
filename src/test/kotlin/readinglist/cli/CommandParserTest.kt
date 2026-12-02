@@ -56,6 +56,8 @@ internal class CommandParserTest {
                 ),
                 Arguments.of(listOf("add", "--author", "Writer", "--", "--Notes"), Command.Add("--Notes", "Writer", emptyList())),
                 Arguments.of(listOf("list"), Command.ListBooks(null, null)),
+                Arguments.of(listOf("list", "--tag=--fiction"), Command.ListBooks(null, "--fiction")),
+                Arguments.of(listOf("list", "--tag=-x"), Command.ListBooks(null, "-x")),
                 Arguments.of(listOf("list", "--status", "TO-READ"), Command.ListBooks(ReadingStatus.TO_READ, null)),
                 Arguments.of(
                     listOf("list", "--tag", "Fiction", "--status", "Reading"),
@@ -87,9 +89,14 @@ internal class CommandParserTest {
                     ADD,
                 ),
                 Arguments.of(listOf("list", "--other"), "Unknown option: --other", LIST),
+                Arguments.of(listOf("list", "--other=value"), "Unknown option: --other", LIST),
                 Arguments.of(listOf("list", "-x"), "Unknown option: -x", LIST),
                 Arguments.of(listOf("list", "Title"), "Unexpected argument: Title", LIST),
                 Arguments.of(listOf("list", "--tag", "a", "--tag", "b"), "Option may only be specified once: --tag", LIST),
+                Arguments.of(listOf("list", "--tag=a", "--tag", "b"), "Option may only be specified once: --tag", LIST),
+                Arguments.of(listOf("list", "--tag", "-x"), "Missing value for --tag.", LIST),
+                Arguments.of(listOf("list", "--tag", "--fiction"), "Missing value for --tag.", LIST),
+                Arguments.of(listOf("list", "--tag="), "Missing value for --tag.", LIST),
                 Arguments.of(
                     listOf("list", "--status", "finished", "--status", "reading"),
                     "Option may only be specified once: --status",

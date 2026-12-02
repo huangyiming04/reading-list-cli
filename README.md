@@ -41,7 +41,9 @@ reading-list-cli remove abcd
 
 `add` prints the new UUID. For `show` and `remove`, replace `abcd` with that UUID or a unique prefix of at least four characters. UUIDs and prefixes are case-insensitive. An ambiguous prefix reports all matching IDs and titles without changing the list. `show` and `remove` print the book's details.
 
-`list` shows one row per book in reading queue order. Both options are optional, and giving both combines them. Status names are `to-read`, `reading`, and `finished`, with any letter case. `TO-READ` works; `TO_READ` and `READ` do not. Use `--` to end option parsing if a title starts with a dash.
+`list` shows one row per book in reading queue order. Both options are optional, and giving both combines them. Status names are `to-read`, `reading`, and `finished`, with any letter case. `TO-READ` works; `TO_READ` and `READ` do not.
+
+A token starting with `-` is never read as a separate option value. Use `=` for a literal value such as `--tag=--fiction`. To add a title starting with `-`, put the options before `--`: `reading-list-cli add --author "Writer" -- "-Notes"`.
 
 Command results and explicit help go to standard output. Errors and the usage shown after invalid input go to standard error. Run `reading-list-cli --help` for all commands or `reading-list-cli add --help` for one command. Help and usage errors do not open the data store.
 

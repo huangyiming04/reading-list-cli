@@ -119,14 +119,21 @@ internal object CommandParser {
         }
 
         private fun readOption(
-            name: String,
+            token: String,
             tokens: Iterator<String>,
             values: MutableMap<String, MutableList<String>>,
         ) {
+            val name = token.substringBefore('=')
+            val inlineValue = name != token
             val kind = requireNotNull(options[name]) { "Unknown option: $name" }
             require(kind == Option.REPEATABLE || name !in values) { "Option may only be specified once: $name" }
-            val value = if (tokens.hasNext()) tokens.next() else ""
-            require(value.isNotBlank() && !value.startsWith("--")) { "Missing value for $name." }
+            val value =
+                when {
+                    inlineValue -> token.substringAfter('=')
+                    tokens.hasNext() -> tokens.next()
+                    else -> ""
+                }
+            require(value.isNotBlank() && (inlineValue || !value.startsWith("-"))) { "Missing value for $name." }
             values.getOrPut(name, ::mutableListOf).add(value)
         }
     }
