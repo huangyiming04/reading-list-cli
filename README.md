@@ -45,7 +45,7 @@ Books progress from `TO_READ` to `READING` to `FINISHED`. A book cannot skip a s
 - The tag index maps normalized tags to book IDs, so a lookup reads only matching books. Editing tags or removing a book updates the affected index entries.
 - A sorted tree keeps the reading queue in order: reading, to read, then finished. Within each state it lists the earliest additions first, with UUID as the final tie-breaker. Updates maintain the tree so listing the queue does not require sorting all the books again.
 
-`readinglist.storage` maps domain objects to separate versioned records. The store writes UTF-8 JSON with top-level `version` and `books` fields and ISO 8601 timestamps. It rebuilds the in-memory indexes when loading. The default file is `~/.reading-list-cli/reading-list.json`; pass another `Path` to `JsonReadingListStore` to change it.
+`readinglist.storage` maps domain objects to separate versioned records. The store writes UTF-8 JSON with top-level `version` and `books` fields and ISO 8601 timestamps. Jackson Core checks JSON syntax and rejects duplicate keys before Kotlin serialization decodes the records. Loading rebuilds the in-memory indexes. The default file is `~/.reading-list-cli/reading-list.json`; pass another `Path` to `JsonReadingListStore` to change it.
 
 A save writes and flushes a complete snapshot to a temporary file in the target directory, then atomically replaces the target. If the file system does not support atomic replacement, the save fails. A missing file loads as an empty list. Invalid or unreadable data produces an error with the file path and cause, and the store refuses to overwrite it. Atomic replacement protects a single write; separate processes can still overwrite each other's changes.
 
@@ -65,4 +65,5 @@ PROJECT_LOG.md              Project decisions
 
 - [Gradle Wrapper](https://docs.gradle.org/9.7.1/userguide/gradle_wrapper.html) and [Gradle JaCoCo plugin](https://docs.gradle.org/9.7.1/userguide/jacoco_plugin.html)
 - [Kotlin Gradle configuration](https://kotlinlang.org/docs/gradle-configure-project.html) and [Kotlin serialization](https://kotlinlang.org/docs/serialization.html)
+- [Jackson Core](https://github.com/FasterXML/jackson-core)
 - [JUnit 5](https://docs.junit.org/5.14.4/user-guide/) and [ktlint Gradle plugin](https://github.com/JLLeitschuh/ktlint-gradle)

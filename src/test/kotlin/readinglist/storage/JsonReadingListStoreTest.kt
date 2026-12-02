@@ -1,5 +1,7 @@
 package readinglist.storage
 
+import org.junit.jupiter.api.Assertions.assertAll
+import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -72,17 +74,35 @@ class JsonReadingListStoreTest {
 
     @Test
     fun `reports malformed JSON on load and refuses to overwrite it on save`() {
+        assertRejectedAndPreserved("""{"version": 1, "books": [""")
+    }
+
+    @Test
+    fun `rejects missing commas without overwriting the file`() {
+        assertRejectedAndPreserved("""{"version":1 "books":[]}""")
+    }
+
+    @Test
+    fun `rejects duplicate keys without overwriting the file`() {
+        assertRejectedAndPreserved("""{"version":7,"version":1,"books":[]}""")
+    }
+
+    private fun assertRejectedAndPreserved(contents: String) {
         val path = directory.resolve("reading-list.json")
-        val contents = """{"version": 1, "books": ["""
-        Files.writeString(path, contents)
+        val bytes = contents.toByteArray()
+        Files.write(path, bytes)
         val store = JsonReadingListStore(path)
 
-        val loadError = assertThrows(ReadingListStorageException::class.java) { store.load() }
-        val saveError = assertThrows(ReadingListStorageException::class.java) { store.save(ReadingList()) }
         val expected = "Invalid reading list at $path:"
-        assertTrue(loadError.message.orEmpty().startsWith(expected))
-        assertTrue(saveError.message.orEmpty().startsWith(expected))
-        assertEquals(contents, Files.readString(path))
+        assertAll(
+            "Invalid snapshot",
+            { assertTrue(assertThrows(ReadingListStorageException::class.java) { store.load() }.message.orEmpty().startsWith(expected)) },
+            {
+                val error = assertThrows(ReadingListStorageException::class.java) { store.save(ReadingList()) }
+                assertTrue(error.message.orEmpty().startsWith(expected))
+            },
+            { assertArrayEquals(bytes, Files.readAllBytes(path)) },
+        )
         assertEquals(listOf(path), Files.list(directory).use { it.toList() })
     }
 

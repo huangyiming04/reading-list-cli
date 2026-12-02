@@ -1,5 +1,9 @@
 package readinglist.storage
 
+import com.fasterxml.jackson.core.JsonFactory
+import com.fasterxml.jackson.core.JsonProcessingException
+import com.fasterxml.jackson.core.JsonToken
+import com.fasterxml.jackson.core.StreamReadFeature
 import kotlinx.serialization.json.Json
 import readinglist.domain.ReadingList
 import java.io.IOException
@@ -32,11 +36,25 @@ class JsonReadingListStore(
             }
 
         return try {
+            validateJson(contents)
             val file = json.decodeFromString<ReadingListFile>(contents)
             require(file.version == FORMAT_VERSION) { "Unsupported format version ${file.version}." }
             ReadingList.restore(file.books.map(BookRecord::toBook))
+        } catch (error: JsonProcessingException) {
+            throw invalidSnapshot(error)
         } catch (error: IllegalArgumentException) {
-            throw ReadingListStorageException("Invalid reading list at $path: ${error.message}", error)
+            throw invalidSnapshot(error)
+        }
+    }
+
+    private fun invalidSnapshot(error: Exception): ReadingListStorageException =
+        ReadingListStorageException("Invalid reading list at $path: ${error.message}", error)
+
+    private fun validateJson(contents: String) {
+        strictJson.createParser(contents).use { parser ->
+            require(parser.nextToken() == JsonToken.START_OBJECT) { "Expected a JSON object." }
+            parser.skipChildren()
+            require(parser.nextToken() == null) { "Expected a single JSON object." }
         }
     }
 
@@ -71,6 +89,7 @@ class JsonReadingListStore(
 
     companion object {
         private const val FORMAT_VERSION = 1
+        private val strictJson = JsonFactory.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build()
         private val json = Json { prettyPrint = true }
     }
 }

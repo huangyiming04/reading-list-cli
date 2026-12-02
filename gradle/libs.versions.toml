@@ -2,12 +2,14 @@
 java = "25"
 kotlin = "2.4.0"
 kotlinx-serialization = "1.11.0"
+jackson = "2.21.9"
 junit = "5.14.4"
 ktlint-engine = "1.8.0"
 ktlint-gradle = "14.0.1"
 jacoco = "0.8.16"
 
 [libraries]
+jackson-core = { module = "com.fasterxml.jackson.core:jackson-core", version.ref = "jackson" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }

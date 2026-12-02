@@ -35,6 +35,7 @@ dependencyLocking {
 }
 
 dependencies {
+    implementation(libs.jackson.core)
     implementation(libs.kotlinx.serialization.json)
 
     testImplementation(platform(libs.junit.bom))
