@@ -50,6 +50,8 @@ internal sealed interface Command : ParseResult {
     data class Search(
         val query: String,
     ) : Command
+
+    data object Stats : Command
 }
 
 internal object CommandParser {
@@ -85,6 +87,7 @@ internal object CommandParser {
                     Command.Retag(id, values["--add"].orEmpty(), values["--remove"].orEmpty())
                 },
             "search" to CommandSpec("search <text>", operand = "text") { operand, _ -> Command.Search(requireNotNull(operand)) },
+            "stats" to CommandSpec("stats") { _, _ -> Command.Stats },
         )
 
     private val usage =

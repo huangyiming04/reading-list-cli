@@ -2,6 +2,7 @@ package readinglist.cli
 
 import readinglist.domain.Book
 import readinglist.domain.ReadingList
+import readinglist.domain.ReadingStats
 import readinglist.domain.ReadingStatus
 import readinglist.storage.JsonReadingListStore
 import java.io.IOException
@@ -110,6 +111,10 @@ private fun execute(
                 .filter { it.title.contains(command.query, ignoreCase = true) || it.author.contains(command.query, ignoreCase = true) }
                 .rows()
         }
+
+        is Command.Stats -> {
+            list.statistics().lines().joinToString("\n")
+        }
     }
 }
 
@@ -148,6 +153,18 @@ private fun saveChange(
 private fun List<Book>.rows(): String =
     joinToString("\n") { "${it.id} | ${it.status.cliName} | ${it.title.displayField()} | ${it.author.displayField()}" }
         .ifEmpty { "No books found." }
+
+private fun ReadingStats.lines(): List<String> =
+    buildList {
+        add("total | books | $total")
+        ReadingStatus.entries.forEach { add("status | ${it.cliName} | ${countsByStatus.getValue(it)}") }
+        if (tagCounts.isEmpty()) {
+            // A real tag line always has a count of at least 1, so this marker cannot collide with one.
+            add("tag | no tags | 0")
+        } else {
+            tagCounts.forEach { add("tag | ${it.tag.displayField()} | ${it.count}") }
+        }
+    }
 
 private fun findBook(
     list: ReadingList,

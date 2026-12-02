@@ -249,6 +249,45 @@ internal class CliApplicationTest {
     }
 
     @Test
+    fun `stats reports fixed status rows and index-backed tag ranking`() {
+        val list = ReadingList()
+        val beta = list.add("Beta", "Writer", listOf("classic", "two words|x"), earlier)
+        list.add("Alpha", "Writer", listOf("classic"), earlier)
+        list.add("Gamma", "Writer", listOf("rare"), earlier)
+        list.changeStatus(beta.id, ReadingStatus.READING)
+        list.finishReading(beta.id, earlier)
+        JsonReadingListStore(path).save(list)
+
+        val expected =
+            """
+            total | books | 3
+            status | to-read | 2
+            status | reading | 0
+            status | finished | 1
+            tag | classic | 2
+            tag | rare | 1
+            tag | two words\u007cx | 1
+            """.trimIndent()
+
+        assertEquals(Result(0, expected + "\n", ""), invoke("stats"))
+    }
+
+    @Test
+    fun `stats on an empty store reports zeros and a no-tags marker without writing`() {
+        val expected =
+            """
+            total | books | 0
+            status | to-read | 0
+            status | reading | 0
+            status | finished | 0
+            tag | no tags | 0
+            """.trimIndent()
+
+        assertEquals(Result(0, expected + "\n", ""), invoke("stats"))
+        assertFalse(Files.exists(path))
+    }
+
+    @Test
     fun `list and show escape separators and control characters from an existing snapshot`() {
         val list = ReadingList()
         val book =
