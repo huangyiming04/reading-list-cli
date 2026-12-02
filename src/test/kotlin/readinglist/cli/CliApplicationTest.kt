@@ -95,15 +95,26 @@ internal class CliApplicationTest {
     }
 
     @Test
-    fun `help and missing command use stderr with different exit codes`() {
-        val help = invoke("--help")
+    fun `help and usage errors use different streams without opening the store`() {
+        val unavailable = { error("Help and invalid commands must not open the store.") }
+        val help = invoke("--help", openStore = unavailable)
         assertEquals(0, help.exit)
-        assertEquals("", help.stdout)
-        assertTrue(help.stderr.startsWith("Usage: reading-list-cli <command> [arguments]\n"))
-        assertTrue(help.stderr.contains("\n  remove <id>\n"))
-        assertEquals(Result(1, "", "Error: A command is required.\n" + help.stderr), invoke())
-        assertEquals(Result(0, "", "Usage: reading-list-cli remove <id>\n"), invoke("remove", "--help"))
+        assertEquals("", help.stderr)
+        assertTrue(help.stdout.startsWith("Usage: reading-list-cli <command> [arguments]\n"))
+        assertTrue(help.stdout.contains("\n  remove <id>\n"))
+        assertEquals(Result(1, "", "Error: A command is required.\n" + help.stdout), invoke(openStore = unavailable))
+        assertEquals(Result(0, "Usage: reading-list-cli remove <id>\n", ""), invoke("remove", "--help", openStore = unavailable))
         assertFalse(Files.exists(path))
+    }
+
+    @Test
+    fun `invalid storage path is an operation error without a stack trace`() {
+        val result = invoke("list", openStore = { JsonReadingListStore(Path.of("bad\u0000path")) })
+
+        assertEquals(2, result.exit)
+        assertEquals("", result.stdout)
+        assertTrue(result.stderr.startsWith("Error: "))
+        assertEquals(1, result.stderr.trimEnd().lines().size)
     }
 
     @Test
@@ -154,13 +165,16 @@ internal class CliApplicationTest {
         title: String,
     ): Book = Book.restore(UUID.fromString(id), title, "Writer", emptyList(), ReadingStatus.TO_READ, earlier, null)
 
-    private fun invoke(vararg args: String): Result {
+    private fun invoke(
+        vararg args: String,
+        openStore: () -> JsonReadingListStore = { JsonReadingListStore(path) },
+    ): Result {
         val stdout = ByteArrayOutputStream()
         val stderr = ByteArrayOutputStream()
         val exit =
             PrintStream(stdout, false, Charsets.UTF_8).use { output ->
                 PrintStream(stderr, false, Charsets.UTF_8).use { error ->
-                    runCli(args.toList(), output, error, JsonReadingListStore(path))
+                    runCli(args.toList(), output, error, openStore)
                 }
             }
         return Result(exit, stdout.text(), stderr.text())

@@ -43,13 +43,13 @@ reading-list-cli remove abcd
 
 `list` shows one row per book in reading queue order. Both options are optional, and giving both combines them. Status names are `to-read`, `reading`, and `finished`, with any letter case. `TO-READ` works; `TO_READ` and `READ` do not. Use `--` to end option parsing if a title starts with a dash.
 
-Command results go to standard output. Errors and usage go to standard error. Run `reading-list-cli --help` for all commands or `reading-list-cli add --help` for one command.
+Command results and explicit help go to standard output. Errors and the usage shown after invalid input go to standard error. Run `reading-list-cli --help` for all commands or `reading-list-cli add --help` for one command. Help and usage errors do not open the data store.
 
 | Exit code | Meaning |
 | --- | --- |
 | `0` | Success or explicit help |
 | `1` | Usage error, including no command, missing arguments, or invalid options |
-| `2` | Operation failed, such as a missing book, ambiguous prefix, rejected change, or storage error |
+| `2` | Operation failed, such as a missing book, ambiguous prefix, rejected change, or failure to open, read, or save the data store |
 
 The default data file is `~/.reading-list-cli/reading-list.json` under the current user's home directory.
 

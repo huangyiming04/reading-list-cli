@@ -3,7 +3,7 @@ package readinglist.cli
 import readinglist.domain.Book
 import readinglist.domain.ReadingList
 import readinglist.storage.JsonReadingListStore
-import readinglist.storage.ReadingListStorageException
+import java.io.IOException
 import java.io.PrintStream
 import java.util.UUID
 
@@ -11,11 +11,11 @@ internal fun runCli(
     args: List<String>,
     output: PrintStream,
     error: PrintStream,
-    store: JsonReadingListStore = JsonReadingListStore(),
+    openStore: () -> JsonReadingListStore = { JsonReadingListStore() },
 ): Int =
     when (val parsed = CommandParser.parse(args)) {
         is ParseResult.Help -> {
-            error.println(parsed.usage)
+            output.println(parsed.usage)
             0
         }
 
@@ -26,24 +26,26 @@ internal fun runCli(
         }
 
         is Command -> {
-            runCommand(parsed, store, output, error)
+            runCommand(parsed, openStore, output, error)
         }
     }
 
 private fun runCommand(
     command: Command,
-    store: JsonReadingListStore,
+    openStore: () -> JsonReadingListStore,
     output: PrintStream,
     error: PrintStream,
 ): Int {
     val result =
         try {
-            execute(command, store)
-        } catch (failure: ReadingListStorageException) {
+            execute(command, openStore())
+        } catch (failure: IOException) {
             return operationFailed(error, failure)
         } catch (failure: IllegalArgumentException) {
             return operationFailed(error, failure)
         } catch (failure: NoSuchElementException) {
+            return operationFailed(error, failure)
+        } catch (failure: SecurityException) {
             return operationFailed(error, failure)
         }
     output.println(result)
