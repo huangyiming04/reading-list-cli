@@ -1,0 +1,128 @@
+package readinglist.cli
+
+import readinglist.domain.Book
+import readinglist.domain.ReadingList
+import readinglist.storage.JsonReadingListStore
+import readinglist.storage.ReadingListStorageException
+import java.io.PrintStream
+import java.util.UUID
+
+internal fun runCli(
+    args: List<String>,
+    output: PrintStream,
+    error: PrintStream,
+    store: JsonReadingListStore = JsonReadingListStore(),
+): Int =
+    when (val parsed = CommandParser.parse(args)) {
+        is ParseResult.Help -> {
+            error.println(parsed.usage)
+            0
+        }
+
+        is ParseResult.Invalid -> {
+            error.println("Error: ${parsed.reason}")
+            error.println(parsed.usage)
+            1
+        }
+
+        is Command -> {
+            runCommand(parsed, store, output, error)
+        }
+    }
+
+private fun runCommand(
+    command: Command,
+    store: JsonReadingListStore,
+    output: PrintStream,
+    error: PrintStream,
+): Int {
+    val result =
+        try {
+            execute(command, store)
+        } catch (failure: ReadingListStorageException) {
+            return operationFailed(error, failure)
+        } catch (failure: IllegalArgumentException) {
+            return operationFailed(error, failure)
+        } catch (failure: NoSuchElementException) {
+            return operationFailed(error, failure)
+        }
+    output.println(result)
+    return 0
+}
+
+private fun operationFailed(
+    error: PrintStream,
+    failure: Exception,
+): Int {
+    error.println("Error: ${failure.message}")
+    return 2
+}
+
+private fun execute(
+    command: Command,
+    store: JsonReadingListStore,
+): String {
+    val list = store.load()
+    return when (command) {
+        is Command.Add -> {
+            val book = list.add(command.title, command.author, command.tags)
+            store.save(list)
+            book.id.toString()
+        }
+
+        is Command.ListBooks -> {
+            val books = command.tag?.let(list::findByTag) ?: list.readingQueue()
+            books
+                .filter { command.status == null || it.status == command.status }
+                .joinToString("\n") { "${it.id} | ${it.status.cliName} | ${it.title} | ${it.author}" }
+                .ifEmpty { "No books found." }
+        }
+
+        is Command.Show -> {
+            findBook(list, command.id).details()
+        }
+
+        is Command.Remove -> {
+            val book = list.remove(findBook(list, command.id).id)
+            store.save(list)
+            book.details()
+        }
+    }
+}
+
+private fun findBook(
+    list: ReadingList,
+    id: String,
+): Book {
+    val matches =
+        if (id.length == 36) {
+            listOfNotNull(list.find(UUID.fromString(id)))
+        } else {
+            list.readingQueue().filter { it.id.toString().startsWith(id) }
+        }
+    return when (matches.size) {
+        0 -> {
+            throw NoSuchElementException("No book matches ID: $id")
+        }
+
+        1 -> {
+            matches.single()
+        }
+
+        else -> {
+            val candidates = matches.sortedBy { it.id.toString() }.joinToString(", ") { "${it.id} (${it.title})" }
+            throw IllegalArgumentException("Ambiguous book ID '$id': $candidates")
+        }
+    }
+}
+
+private fun Book.details(): String =
+    listOf(
+        "ID: $id",
+        "Title: $title",
+        "Author: $author",
+        "Status: ${status.cliName}",
+        "Tags: ${tags.sorted().joinToString(", ").ifEmpty { "-" }}",
+        "Added: $addedAt",
+        "Finished: ${finishedAt ?: "-"}",
+    ).joinToString("\n")
