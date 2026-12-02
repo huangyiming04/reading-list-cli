@@ -154,10 +154,14 @@ private fun List<Book>.rows(): String =
     joinToString("\n") { "${it.id} | ${it.status.cliName} | ${it.title.displayField()} | ${it.author.displayField()}" }
         .ifEmpty { "No books found." }
 
-private fun ReadingStats.lines(): List<String> =
+internal fun ReadingStats.lines(): List<String> =
     buildList {
         add("total | books | $total")
-        ReadingStatus.entries.forEach { add("status | ${it.cliName} | ${countsByStatus.getValue(it)}") }
+        // The fixed row order is an output contract, so it is listed here instead of
+        // following enum declaration order or queueOrder.
+        listOf(ReadingStatus.TO_READ, ReadingStatus.READING, ReadingStatus.FINISHED).forEach {
+            add("status | ${it.cliName} | ${countsByStatus[it] ?: 0}")
+        }
         if (tagCounts.isEmpty()) {
             // A real tag line always has a count of at least 1, so this marker cannot collide with one.
             add("tag | no tags | 0")

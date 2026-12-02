@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import readinglist.domain.Book
 import readinglist.domain.ReadingList
+import readinglist.domain.ReadingStats
 import readinglist.domain.ReadingStatus
 import readinglist.storage.JsonReadingListStore
 import java.io.ByteArrayOutputStream
@@ -251,11 +252,14 @@ internal class CliApplicationTest {
     @Test
     fun `stats reports fixed status rows and index-backed tag ranking`() {
         val list = ReadingList()
-        val beta = list.add("Beta", "Writer", listOf("classic", "two words|x"), earlier)
-        list.add("Alpha", "Writer", listOf("classic"), earlier)
-        list.add("Gamma", "Writer", listOf("rare"), earlier)
-        list.changeStatus(beta.id, ReadingStatus.READING)
-        list.finishReading(beta.id, earlier)
+        val zulu = list.add("Zulu Book", "Writer", listOf("classic", "zulu"), earlier)
+        val plain = list.add("Plain Book", "Writer", listOf("classic"), earlier.plusSeconds(2))
+        val bravo = list.add("Bravo Book", "Writer", listOf("classic", "bravo", "two words|x"), earlier.plusSeconds(1))
+        list.changeStatus(bravo.id, ReadingStatus.READING)
+        list.finishReading(bravo.id, earlier.plusSeconds(3))
+        // Saving writes the queue order, so reloading inserts zulu before bravo: the tied
+        // tags enter the index in reverse name order, and the expected output sorts them.
+        assertEquals(listOf(zulu.id, plain.id, bravo.id), list.readingQueue().map(Book::id))
         JsonReadingListStore(path).save(list)
 
         val expected =
@@ -264,12 +268,50 @@ internal class CliApplicationTest {
             status | to-read | 2
             status | reading | 0
             status | finished | 1
-            tag | classic | 2
-            tag | rare | 1
+            tag | classic | 3
+            tag | bravo | 1
             tag | two words\u007cx | 1
+            tag | zulu | 1
             """.trimIndent()
 
         assertEquals(Result(0, expected + "\n", ""), invoke("stats"))
+    }
+
+    @Test
+    fun `stats prints the no-tags marker for a list that has books but no tags`() {
+        val list = ReadingList()
+        list.add("Plain", "Writer", addedAt = earlier)
+        val done = list.add("Done", "Writer", addedAt = earlier)
+        list.changeStatus(done.id, ReadingStatus.READING)
+        list.finishReading(done.id, earlier)
+        JsonReadingListStore(path).save(list)
+
+        val expected =
+            """
+            total | books | 2
+            status | to-read | 1
+            status | reading | 0
+            status | finished | 1
+            tag | no tags | 0
+            """.trimIndent()
+
+        assertEquals(Result(0, expected + "\n", ""), invoke("stats"))
+    }
+
+    @Test
+    fun `stats rendering turns missing status rows into zero counts`() {
+        val rendered = ReadingStats(mapOf(ReadingStatus.FINISHED to 2), emptyList()).lines()
+
+        assertEquals(
+            listOf(
+                "total | books | 2",
+                "status | to-read | 0",
+                "status | reading | 0",
+                "status | finished | 2",
+                "tag | no tags | 0",
+            ),
+            rendered,
+        )
     }
 
     @Test
