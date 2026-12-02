@@ -31,3 +31,10 @@ Record decisions, why they were made, and what was verified.
 - Treated adding an existing tag or removing a missing tag as a no-op so users can reapply a tag change safely. If both options name the same normalized tag, removal wins. That makes the result independent of option order.
 - Used a case-insensitive scan of titles and authors instead of adding a text index. The existing tag index answers exact tag queries and does not index these fields. Iterating over the queue keeps search results in the same order as `list`.
 - Kept `retag` in the existing command table. Each tag option accepts several values after the ID, so multiple tags do not require multiple invocations; repeating the options also works.
+
+## 2026-12-02: Statistics and tag ranking
+
+- Ranked tags by count descending and then by name ascending. Equal counts otherwise follow map or insertion order, which changes as books are edited; the second key makes the output deterministic and safe to assert.
+- Printed zero-count rows and a fixed `tag | no tags | 0` marker for an empty list. A uniform shape means scripts can parse the same columns in every state, and the marker cannot collide with a real tag because tag counts are never zero.
+- Gave `stats` no filter options. It answers one question about the whole list, and filters would multiply the output format and the tests; `list` already covers filtering, and combining the two is a later decision rather than a baseline.
+- Counted statuses by walking the reading queue and took tag counts from the sizes of the inverted index groups, so statistics reuse the existing structures instead of re-scanning every book.
