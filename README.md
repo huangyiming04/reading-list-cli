@@ -61,7 +61,7 @@ BRANCHING.md                Branch and review policy
 PROJECT_LOG.md              Project decisions
 ```
 
-## Build and library references
+## References
 
 - [Gradle Wrapper](https://docs.gradle.org/9.7.1/userguide/gradle_wrapper.html) and [Gradle JaCoCo plugin](https://docs.gradle.org/9.7.1/userguide/jacoco_plugin.html)
 - [Kotlin Gradle configuration](https://kotlinlang.org/docs/gradle-configure-project.html) and [Kotlin serialization](https://kotlinlang.org/docs/serialization.html)
