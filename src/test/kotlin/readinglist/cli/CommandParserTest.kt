@@ -46,7 +46,8 @@ internal class CommandParserTest {
         private const val GENERAL = "<command> [arguments]"
         private const val ADD = "add <title> --author <author> [--tag <tag>]..."
         private const val LIST = "list [--status to-read|reading|finished] [--tag <tag>]"
-        private const val RETAG = "retag <id> [--add <tag>...] [--remove <tag>...]"
+        private const val RETAG =
+            "retag <id> [--add <tag>...] [--remove <tag>...] (at least one --add or --remove is required; both can repeat)"
 
         @JvmStatic
         fun commands(): List<Arguments> =
@@ -146,6 +147,7 @@ internal class CommandParserTest {
                 Arguments.of(listOf("retag", "abcd", "--add", "valid", " "), "The value for --add must not be blank.", RETAG),
                 Arguments.of(listOf("retag", "abcd", "--tag", "fiction"), "Unknown option: --tag", RETAG),
                 Arguments.of(listOf("search"), "Missing <text>.", "search <text>"),
+                Arguments.of(listOf("search", ""), "The text must not be blank.", "search <text>"),
                 Arguments.of(listOf("search", " "), "The text must not be blank.", "search <text>"),
                 Arguments.of(listOf("search", "two", "words"), "Unexpected argument: words", "search <text>"),
             )

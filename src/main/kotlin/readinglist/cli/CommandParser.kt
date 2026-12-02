@@ -76,7 +76,7 @@ internal object CommandParser {
             "finish" to CommandSpec("finish <id>", operand = "id") { operand, _ -> Command.Finish(parseId(requireNotNull(operand))) },
             "retag" to
                 CommandSpec(
-                    "retag <id> [--add <tag>...] [--remove <tag>...]",
+                    "retag <id> [--add <tag>...] [--remove <tag>...] (at least one --add or --remove is required; both can repeat)",
                     operand = "id",
                     options = mapOf("--add" to Option.VARARG, "--remove" to Option.VARARG),
                 ) { operand, values ->
