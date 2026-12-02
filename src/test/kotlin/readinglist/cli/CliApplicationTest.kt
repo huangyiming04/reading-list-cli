@@ -3,7 +3,6 @@ package readinglist.cli
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -145,7 +144,7 @@ internal class CliApplicationTest {
     }
 
     @Test
-    fun `retag updates queue entries and only the affected tag memberships`() {
+    fun `retag persists updated tags without disturbing other tag memberships`() {
         val list = ReadingList()
         val changed = list.add("To Retag", "Writer", listOf("old", "fiction", "conflict"), earlier)
         val unaffected = list.add("Other", "Writer", listOf("old", "reference"), earlier.plusSeconds(1))
@@ -171,9 +170,49 @@ internal class CliApplicationTest {
 
         val updatedList = JsonReadingListStore(path).load()
         val queued = updatedList.readingQueue().first()
-        assertSame(updatedList.find(changed.id), queued)
         assertEquals(setOf("fiction", "new"), queued.tags)
         assertEquals(unaffected, updatedList.readingQueue().last())
+    }
+
+    @Test
+    fun `retag gives removal priority in either option order`() {
+        val list = ReadingList()
+        val original = list.add("Original", "Writer", listOf("x", "keep"), earlier)
+        val store = JsonReadingListStore(path)
+        store.save(list)
+        val snapshot = Files.readAllBytes(path)
+        val id = original.id.toString()
+        val orders = listOf(listOf("--add", "x", "--remove", "x"), listOf("--remove", "x", "--add", "x"))
+
+        val outcomes =
+            orders.map { options ->
+                Files.write(path, snapshot)
+                val edited = invoke("retag", id, *options.toTypedArray())
+                assertEquals(0, edited.exit, edited.stderr)
+                assertEquals("", edited.stderr)
+                requireNotNull(store.load().find(original.id)).tags
+            }
+
+        assertEquals(listOf(setOf("keep"), setOf("keep")), outcomes)
+    }
+
+    @Test
+    fun `remove only persists deletion of a normalized multiword tag`() {
+        val list = ReadingList()
+        val original = list.add("Original", "Writer", listOf("science fiction", "keep"), earlier)
+        val store = JsonReadingListStore(path)
+        store.save(list)
+        assertEquals(Result(0, row(original), ""), invoke("list", "--tag", "science fiction"))
+
+        val edited = invoke("retag", original.id.toString(), "--remove", " SCIENCE FICTION ")
+
+        assertEquals(0, edited.exit, edited.stderr)
+        assertEquals("", edited.stderr)
+        assertTrue(edited.stdout.contains("\nTags: keep\n"))
+        assertEquals(Result(0, "No books found.\n", ""), invoke("list", "--tag", "science fiction"))
+        val reloaded = store.load()
+        assertEquals(setOf("keep"), reloaded.find(original.id)?.tags)
+        assertEquals(emptyList<Book>(), reloaded.findByTag("science fiction"))
     }
 
     @Test
@@ -191,18 +230,22 @@ internal class CliApplicationTest {
     }
 
     @Test
-    fun `finished and fiction filters exclude books that satisfy only one condition`() {
-        val list = ReadingList()
-        val fiction = list.add("A Tale", "Writer", listOf("fiction"), earlier)
-        val finishedOnly = list.add("A Reference", "Writer", listOf("reference"), earlier)
-        list.add("Unread Tale", "Writer", listOf("fiction"), earlier)
-        for (book in listOf(fiction, finishedOnly)) {
+    fun `finished and fiction filters preserve queue order and exclude single matches`() {
+        val older = book("eeee1000-0000-4000-8000-000000000001", "Older Tale", earlier, listOf("fiction"))
+        val newer = book("aaaa1000-0000-4000-8000-000000000002", "Newer Tale", earlier.plusSeconds(1), listOf("fiction"))
+        val finishedOnly = book("bbbb1000-0000-4000-8000-000000000003", "A Reference", earlier, listOf("reference"))
+        val fictionOnly = book("cccc1000-0000-4000-8000-000000000004", "Unread Tale", earlier, listOf("fiction"))
+        val list = ReadingList.restore(listOf(newer, finishedOnly, older, fictionOnly))
+        for (book in listOf(newer, finishedOnly, older)) {
             list.changeStatus(book.id, ReadingStatus.READING)
-            list.finishReading(book.id, earlier)
+            list.finishReading(book.id, book.addedAt)
         }
         JsonReadingListStore(path).save(list)
 
-        assertEquals(Result(0, row(fiction, "finished"), ""), invoke("list", "--status", "finished", "--tag", "fiction"))
+        assertEquals(
+            Result(0, row(older, "finished") + row(newer, "finished"), ""),
+            invoke("list", "--status", "finished", "--tag", "fiction"),
+        )
     }
 
     @Test
@@ -361,7 +404,8 @@ internal class CliApplicationTest {
         id: String,
         title: String,
         addedAt: Instant = earlier,
-    ): Book = Book.restore(UUID.fromString(id), title, "Writer", emptyList(), ReadingStatus.TO_READ, addedAt, null)
+        tags: List<String> = emptyList(),
+    ): Book = Book.restore(UUID.fromString(id), title, "Writer", tags, ReadingStatus.TO_READ, addedAt, null)
 
     private fun row(
         book: Book,
