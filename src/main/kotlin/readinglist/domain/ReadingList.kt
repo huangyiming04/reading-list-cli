@@ -59,6 +59,22 @@ class ReadingList {
     // The tree keeps queue order across mutations, so listing does not sort the whole collection.
     fun readingQueue(): List<Book> = queue.toList()
 
+    // Status counts walk the queue. Tag counts read the sizes of the inverted index groups,
+    // so statistics never re-scan every book's tags.
+    fun statistics(): ReadingStats {
+        val countsByStatus = ReadingStatus.entries.associateWithTo(linkedMapOf()) { 0 }
+        var total = 0
+        for (book in queue) {
+            total++
+            countsByStatus[book.status] = countsByStatus.getValue(book.status) + 1
+        }
+        val tagCounts =
+            idsByTag.entries
+                .map { (tag, ids) -> TagCount(tag, ids.size) }
+                .sortedWith(compareByDescending<TagCount> { it.count }.thenBy { it.tag })
+        return ReadingStats(total, countsByStatus, tagCounts)
+    }
+
     private fun updateStatus(
         id: UUID,
         status: ReadingStatus,
