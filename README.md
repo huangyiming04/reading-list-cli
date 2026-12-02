@@ -1,14 +1,12 @@
 # Reading List CLI
 
-A Kotlin project for managing a reading list from the command line. The domain rules and JSON store are implemented. The CLI still prints usage to standard error and exits with status `2`.
+A Kotlin command-line project for tracking books you want to read, are reading, or have finished. The domain model and JSON store are implemented. The CLI currently prints usage to standard error and exits with status `2`.
 
-## Requirements
+## Build and run
 
-Use JDK 25. Set `JAVA_HOME` to its installation directory or put its `java` on `PATH`. The first build needs network access to download Gradle and the dependencies. The checked-in wrapper supplies Gradle, and the build supplies the Kotlin compiler.
+Use JDK 25. Set `JAVA_HOME` to that JDK, or put its `java` on `PATH`. The first build needs network access for the Gradle distribution and dependencies. The wrapper handles Gradle, and the build supplies the Kotlin compiler.
 
-## Build, verify, and run
-
-From the repository root in PowerShell:
+Run these commands from the repository root. In PowerShell:
 
 ```powershell
 .\gradlew.bat clean build
@@ -17,7 +15,7 @@ From the repository root in PowerShell:
 .\build\install\reading-list-cli\bin\reading-list-cli.bat
 ```
 
-From the repository root in Bash:
+In Bash, including Git Bash on Windows:
 
 ```bash
 ./gradlew clean build
@@ -26,37 +24,45 @@ From the repository root in Bash:
 ./build/install/reading-list-cli/bin/reading-list-cli
 ```
 
-For networks that require an HTTPS proxy, pass `-Dhttps.proxyHost` and `-Dhttps.proxyPort` through `GRADLE_OPTS`.
+If the network requires an HTTPS proxy, pass `-Dhttps.proxyHost` and `-Dhttps.proxyPort` through `GRADLE_OPTS`.
 
-## Toolchain and reports
+The wrapper pins Gradle 9.7.1 and checks the distribution's SHA-256. Kotlin JVM 2.4.0 uses `jvmToolchain(25)`. The build was verified on JDK 25.0.5, and `javap` confirmed that the generated classes target Java 25. Running the installed CLI also requires Java 25 or later. The version catalog and lockfiles record the plugin and library versions.
 
-The wrapper pins Gradle 9.7.1 and verifies the distribution's SHA-256. The build uses Kotlin JVM 2.4.0 and `jvmToolchain(25)`. JDK 25.0.5 passed the build on Windows, and `javap` confirmed Java 25 bytecode. The installed CLI requires Java 25 or later. The version catalog and lockfiles record the plugin and dependency versions.
+## Tests and reports
 
-The build runs JUnit 5 and ktlint, then generates JaCoCo reports. All 18 tests pass with zero ktlint findings. JaCoCo reports 93.9% overall line coverage (168/179), 92.0% overall instruction coverage (1189/1293), 100% domain line coverage (89/89), and 88.4% storage line coverage (76/86).
+`build` runs JUnit 5 tests and ktlint checks, and generates the JaCoCo report. The current build passes 18 tests with zero ktlint findings. JaCoCo reports 93.9% overall line coverage (168/179), 92.0% overall instruction coverage (1189/1293), 100% domain line coverage (89/89), and 88.4% storage line coverage (76/86).
 
-- Test report: `build/reports/tests/test/index.html`
-- ktlint reports: `build/reports/ktlint/`
-- Coverage reports: `build/reports/jacoco/test/html/index.html` and `build/reports/jacoco/test/jacocoTestReport.xml`
+- Tests: `build/reports/tests/test/index.html`
+- Static analysis: `build/reports/ktlint/`
+- Coverage: `build/reports/jacoco/test/html/index.html` and `build/reports/jacoco/test/jacocoTestReport.xml`
 
 ## Domain and storage
 
-The domain package validates titles, authors, and tags and rejects duplicate title-and-author pairs regardless of case. Each book has a stable UUID. It progresses from `TO_READ` to `READING` to `FINISHED`; skipping or reversing a state is rejected. Repeating a state leaves its timestamps alone.
+`readinglist.domain` owns validation and reading rules without depending on the CLI or file storage. `ReadingList` gives each book a stable UUID. Titles and authors are trimmed and must not be blank. An entry with the same title and author is a duplicate, regardless of case. Tags are trimmed, lowercased, and deduplicated. Blank tags are rejected.
 
-The tag index maps normalized tags to book IDs so a lookup only visits matches. The reading queue uses a sorted tree: reading books first, then to-read books, then finished books. Within each state it orders by the time added and uses UUID to break ties.
+Books progress from `TO_READ` to `READING` to `FINISHED`. A book cannot skip a state or move backward. The completion time records the transition to `FINISHED`. Setting the current state again leaves the book and its timestamps unchanged.
 
-The storage package keeps the versioned UTF-8 JSON records separate from domain objects and rebuilds both indexes when loading. It uses kotlinx.serialization 1.11.0. The default location is `~/.reading-list-cli/reading-list.json`; callers can supply a different `Path`.
+- The tag index maps normalized tags to book IDs, so a lookup reads only matching books. Editing tags or removing a book updates the affected index entries.
+- A sorted tree keeps the reading queue in order: reading, to read, then finished. Within each state it lists the earliest additions first, with UUID as the final tie-breaker. Updates maintain the tree so listing the queue does not require sorting all the books again.
 
-Saving writes and flushes a complete temporary file next to the target, then replaces the target atomically. The store rejects invalid files and does not overwrite them. A missing file loads as an empty list. Concurrent read-modify-write sequences are not coordinated.
+`readinglist.storage` maps domain objects to separate versioned records. The store writes UTF-8 JSON with top-level `version` and `books` fields and ISO 8601 timestamps. It rebuilds the in-memory indexes when loading. The default file is `~/.reading-list-cli/reading-list.json`; pass another `Path` to `JsonReadingListStore` to change it.
 
-## Layout
+A save writes and flushes a complete snapshot to a temporary file in the target directory, then atomically replaces the target. If the file system does not support atomic replacement, the save fails. A missing file loads as an empty list. Invalid or unreadable data produces an error with the file path and cause, and the store refuses to overwrite it. Atomic replacement protects a single write; separate processes can still overwrite each other's changes.
 
-`src/main` contains the CLI, domain model, and storage. `src/test` contains regression tests for those packages. The `gradle` directory contains the wrapper and version catalog. `BRANCHING.md` describes the review process, and `PROJECT_LOG.md` records technical decisions.
+## Repository layout
 
-## References
+```text
+gradle/                     Wrapper and version catalog
+src/main/kotlin/readinglist CLI entry point, domain, and storage
+src/test/kotlin/readinglist Unit and storage tests
+build.gradle.kts            Build and verification tasks
+*.lockfile                  Resolved dependency versions
+BRANCHING.md                Branch and review policy
+PROJECT_LOG.md              Project decisions
+```
 
-- [Gradle Wrapper](https://docs.gradle.org/9.7.1/userguide/gradle_wrapper.html)
-- [Kotlin Gradle configuration](https://kotlinlang.org/docs/gradle-configure-project.html)
-- [Kotlin serialization](https://kotlinlang.org/docs/serialization.html)
-- [JUnit 5](https://docs.junit.org/5.14.4/user-guide/)
-- [ktlint Gradle plugin](https://github.com/JLLeitschuh/ktlint-gradle)
-- [Gradle JaCoCo plugin](https://docs.gradle.org/9.7.1/userguide/jacoco_plugin.html)
+## Build and library references
+
+- [Gradle Wrapper](https://docs.gradle.org/9.7.1/userguide/gradle_wrapper.html) and [Gradle JaCoCo plugin](https://docs.gradle.org/9.7.1/userguide/jacoco_plugin.html)
+- [Kotlin Gradle configuration](https://kotlinlang.org/docs/gradle-configure-project.html) and [Kotlin serialization](https://kotlinlang.org/docs/serialization.html)
+- [JUnit 5](https://docs.junit.org/5.14.4/user-guide/) and [ktlint Gradle plugin](https://github.com/JLLeitschuh/ktlint-gradle)
