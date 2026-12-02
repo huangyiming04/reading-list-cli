@@ -32,6 +32,24 @@ internal sealed interface Command : ParseResult {
     data class Remove(
         val id: String,
     ) : Command
+
+    data class Start(
+        val id: String,
+    ) : Command
+
+    data class Finish(
+        val id: String,
+    ) : Command
+
+    data class Retag(
+        val id: String,
+        val additions: List<String>,
+        val removals: List<String>,
+    ) : Command
+
+    data class Search(
+        val query: String,
+    ) : Command
 }
 
 internal object CommandParser {
@@ -54,6 +72,19 @@ internal object CommandParser {
                 },
             "show" to CommandSpec("show <id>", operand = "id") { operand, _ -> Command.Show(parseId(requireNotNull(operand))) },
             "remove" to CommandSpec("remove <id>", operand = "id") { operand, _ -> Command.Remove(parseId(requireNotNull(operand))) },
+            "start" to CommandSpec("start <id>", operand = "id") { operand, _ -> Command.Start(parseId(requireNotNull(operand))) },
+            "finish" to CommandSpec("finish <id>", operand = "id") { operand, _ -> Command.Finish(parseId(requireNotNull(operand))) },
+            "retag" to
+                CommandSpec(
+                    "retag <id> [--add <tag>...] [--remove <tag>...] (at least one --add or --remove is required; both can repeat)",
+                    operand = "id",
+                    options = mapOf("--add" to Option.VARARG, "--remove" to Option.VARARG),
+                ) { operand, values ->
+                    val id = parseId(requireNotNull(operand))
+                    require(values.isNotEmpty()) { "Specify at least one --add or --remove option." }
+                    Command.Retag(id, values["--add"].orEmpty(), values["--remove"].orEmpty())
+                },
+            "search" to CommandSpec("search <text>", operand = "text") { operand, _ -> Command.Search(requireNotNull(operand)) },
         )
 
     private val usage =
@@ -78,7 +109,14 @@ internal object CommandParser {
         }
     }
 
-    private enum class Option { REQUIRED, SINGLE, REPEATABLE }
+    private enum class Option(
+        val repeatable: Boolean = false,
+    ) {
+        REQUIRED,
+        SINGLE,
+        REPEATABLE(repeatable = true),
+        VARARG(repeatable = true),
+    }
 
     private class CommandSpec(
         val syntax: String,
@@ -87,7 +125,7 @@ internal object CommandParser {
         private val build: (String?, Map<String, List<String>>) -> Command,
     ) {
         fun parse(tokens: List<String>): Command {
-            val iterator = tokens.iterator()
+            val iterator = tokens.listIterator()
             val values = mutableMapOf<String, MutableList<String>>()
             var argument: String? = null
             var parseOptions = true
@@ -100,7 +138,7 @@ internal object CommandParser {
                     }
 
                     parseOptions && token.startsWith("-") -> {
-                        readOption(token, iterator, values)
+                        readOption(token, iterator, values, operandRead = argument != null)
                     }
 
                     else -> {
@@ -120,13 +158,14 @@ internal object CommandParser {
 
         private fun readOption(
             token: String,
-            tokens: Iterator<String>,
+            tokens: ListIterator<String>,
             values: MutableMap<String, MutableList<String>>,
+            operandRead: Boolean,
         ) {
             val name = token.substringBefore('=')
             val inlineValue = name != token
             val kind = requireNotNull(options[name]) { "Unknown option: $name" }
-            require(kind == Option.REPEATABLE || name !in values) { "Option may only be specified once: $name" }
+            require(kind.repeatable || name !in values) { "Option may only be specified once: $name" }
             val value =
                 when {
                     inlineValue -> token.substringAfter('=')
@@ -134,7 +173,19 @@ internal object CommandParser {
                     else -> ""
                 }
             require(value.isNotBlank() && (inlineValue || !value.startsWith("-"))) { "Missing value for $name." }
-            values.getOrPut(name, ::mutableListOf).add(value)
+            val arguments = values.getOrPut(name, ::mutableListOf)
+            arguments.add(value)
+            if (kind == Option.VARARG && operandRead) {
+                while (tokens.hasNext()) {
+                    val next = tokens.next()
+                    if (next.startsWith("-")) {
+                        tokens.previous()
+                        break
+                    }
+                    require(next.isNotBlank()) { "The value for $name must not be blank." }
+                    arguments.add(next)
+                }
+            }
         }
     }
 }

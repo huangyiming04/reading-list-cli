@@ -1,6 +1,6 @@
 # Reading List CLI
 
-A Kotlin command-line tool for keeping a reading list. Add books, view the queue, inspect one book, and remove entries. The list is stored locally as JSON.
+A Kotlin command-line tool for keeping a reading list in a local JSON file. Add and remove books, track reading progress, update tags, and find books by text, status, or tag.
 
 ## Build and run
 
@@ -36,12 +36,22 @@ Use the installed launcher shown above in place of `reading-list-cli` if it is n
 reading-list-cli add "The Lantern Archive" --author "Example Author" --tag classic --tag fiction
 reading-list-cli list --status to-read --tag classic
 reading-list-cli show abcd
+reading-list-cli start abcd
+reading-list-cli finish abcd
+reading-list-cli retag abcd --add recommendation --remove classic
+reading-list-cli search "lantern archive"
 reading-list-cli remove abcd
 ```
 
-`add` prints the new UUID. For `show` and `remove`, replace `abcd` with that UUID or a unique prefix of at least four characters. UUIDs and prefixes are case-insensitive. An ambiguous prefix reports all matching IDs and titles without changing the list. `show` and `remove` print the book's details.
+`add` prints the new UUID. In the examples above, replace `abcd` with that UUID or a unique prefix of at least four characters. UUIDs and prefixes are case-insensitive. An ambiguous prefix reports all matching IDs and titles without changing the list. `show`, `remove`, `start`, `finish`, and `retag` print the affected book's details.
 
-`list` shows one row per book in reading queue order. Both options are optional, and giving both combines them. Status names are `to-read`, `reading`, and `finished`, with any letter case. `TO-READ` works; `TO_READ` and `READ` do not.
+`start` moves a book from `to-read` to `reading`. `finish` moves it from `reading` to `finished` and records the completion time. Repeating either command in its target state succeeds without rewriting the file or changing the completion time. Finishing a book that is still `to-read` fails and tells you to start it first.
+
+`retag` requires at least one `--add` or `--remove`, and both options can be repeated. After the ID, give one or more tags per option, such as `--add fiction classic --remove old`. Tags are trimmed and lowercased before comparison. Adding an existing tag or removing a missing tag succeeds without changing that tag. If a tag appears on both sides, removal wins regardless of option order. If the resulting set is unchanged, the file is not rewritten.
+
+`list` shows one row per book in reading queue order. `--status` and `--tag` are optional. When both are supplied, a book must match both. Status names are `to-read`, `reading`, and `finished`, with any letter case. `TO-READ` works; `TO_READ` and `READ` do not.
+
+`search` matches a case-insensitive substring in a book's title or author and lists matches in queue order. Quote queries that contain spaces. Search scans the queue because the tag index only supports exact tag lookups; it cannot answer title or author substring queries.
 
 A token starting with `-` is never read as a separate option value. Use `=` for a literal value such as `--tag=--fiction`. To add a title starting with `-`, put the options before `--`: `reading-list-cli add --author "Writer" -- "-Notes"`.
 
@@ -53,7 +63,7 @@ Command results and explicit help go to standard output. Errors and the usage sh
 | --- | --- |
 | `0` | Success or explicit help |
 | `1` | Usage error, including no command, missing arguments, or invalid options |
-| `2` | Operation failed, such as a missing book, ambiguous prefix, rejected change, or failure to open, read, or save the data store |
+| `2` | Operation failed, such as a missing book, ambiguous prefix, invalid state transition, or failure to open, read, or save the data store |
 
 The default data file is `~/.reading-list-cli/reading-list.json` under the current user's home directory.
 
@@ -61,7 +71,7 @@ The CLI keeps parsing and execution separate: the command table declares each op
 
 ## Tests and reports
 
-`build` runs JUnit 5 tests and ktlint checks, and generates the JaCoCo report. The current build passes 74 tests with zero ktlint findings. JaCoCo reports 98.1% overall line coverage (356/363), 97.7% CLI package line coverage (167/171), 100% domain line coverage (91/91), and 98.0% storage line coverage (98/100).
+`build` runs JUnit 5 tests and ktlint checks, and generates the JaCoCo report. The current build passes 103 tests with zero ktlint findings. JaCoCo reports 98.4% overall line coverage (418/425), 98.3% CLI package line coverage (229/233), 100% domain line coverage (91/91), and 98.0% storage line coverage (98/100).
 
 - Tests: `build/reports/tests/test/index.html`
 - Static analysis: `build/reports/ktlint/`

@@ -38,6 +38,7 @@ internal class CommandParserTest {
         assertTrue(general.usage.contains("\n  add <title>"))
         assertTrue(general.usage.contains("\n  list [--status"))
         assertTrue(general.usage.contains("\n  show <id>\n  remove <id>"))
+        assertTrue(general.usage.contains("\n  start <id>\n  finish <id>\n  $RETAG\n  search <text>"))
         assertEquals(ParseResult.Help("Usage: reading-list-cli show <id>"), CommandParser.parse(listOf("show", "--help")))
     }
 
@@ -45,6 +46,8 @@ internal class CommandParserTest {
         private const val GENERAL = "<command> [arguments]"
         private const val ADD = "add <title> --author <author> [--tag <tag>]..."
         private const val LIST = "list [--status to-read|reading|finished] [--tag <tag>]"
+        private const val RETAG =
+            "retag <id> [--add <tag>...] [--remove <tag>...] (at least one --add or --remove is required; both can repeat)"
 
         @JvmStatic
         fun commands(): List<Arguments> =
@@ -70,13 +73,27 @@ internal class CommandParserTest {
                 ),
                 Arguments.of(listOf("show", "ABCD1234-AB"), Command.Show("abcd1234-ab")),
                 Arguments.of(listOf("remove", "ABCD"), Command.Remove("abcd")),
+                Arguments.of(listOf("start", "ABCD"), Command.Start("abcd")),
+                Arguments.of(listOf("finish", "ABCD1234-AB"), Command.Finish("abcd1234-ab")),
+                Arguments.of(listOf("retag", "ABCD", "--add", "Fiction"), Command.Retag("abcd", listOf("Fiction"), emptyList())),
+                Arguments.of(listOf("retag", "abcd", "--remove", "old"), Command.Retag("abcd", emptyList(), listOf("old"))),
+                Arguments.of(
+                    listOf("retag", "abcd", "--add", "new", "--remove", "old", "--add=--notes", "--remove", "stale"),
+                    Command.Retag("abcd", listOf("new", "--notes"), listOf("old", "stale")),
+                ),
+                Arguments.of(
+                    listOf("retag", "abcd", "--add", "one", "two", "--remove", "alpha", "beta"),
+                    Command.Retag("abcd", listOf("one", "two"), listOf("alpha", "beta")),
+                ),
+                Arguments.of(listOf("search", "partial title"), Command.Search("partial title")),
+                Arguments.of(listOf("search", "--", "-notes"), Command.Search("-notes")),
             )
 
         @JvmStatic
         fun invalidArguments(): List<Arguments> =
             listOf(
                 Arguments.of(emptyList<String>(), "A command is required.", GENERAL),
-                Arguments.of(listOf("start"), "Unknown command: start", GENERAL),
+                Arguments.of(listOf("retitle"), "Unknown command: retitle", GENERAL),
                 Arguments.of(listOf("add"), "Missing <title>.", ADD),
                 Arguments.of(listOf("add", "Title"), "Missing required option: --author", ADD),
                 Arguments.of(listOf("add", "  ", "--author", "Author"), "The title must not be blank.", ADD),
@@ -116,6 +133,23 @@ internal class CommandParserTest {
                 Arguments.of(listOf("show", "abcd", "extra"), "Unexpected argument: extra", "show <id>"),
                 Arguments.of(listOf("remove"), "Missing <id>.", "remove <id>"),
                 Arguments.of(listOf("remove", "--tag", "x"), "Unknown option: --tag", "remove <id>"),
+                Arguments.of(listOf("start"), "Missing <id>.", "start <id>"),
+                Arguments.of(listOf("start", "abcd", "extra"), "Unexpected argument: extra", "start <id>"),
+                Arguments.of(listOf("finish"), "Missing <id>.", "finish <id>"),
+                Arguments.of(
+                    listOf("finish", "abc"),
+                    "Expected a UUID or a UUID prefix of at least 4 characters: abc",
+                    "finish <id>",
+                ),
+                Arguments.of(listOf("retag", "abcd"), "Specify at least one --add or --remove option.", RETAG),
+                Arguments.of(listOf("retag", "abcd", "--add", "--remove", "old"), "Missing value for --add.", RETAG),
+                Arguments.of(listOf("retag", "abcd", "--remove="), "Missing value for --remove.", RETAG),
+                Arguments.of(listOf("retag", "abcd", "--add", "valid", " "), "The value for --add must not be blank.", RETAG),
+                Arguments.of(listOf("retag", "abcd", "--tag", "fiction"), "Unknown option: --tag", RETAG),
+                Arguments.of(listOf("search"), "Missing <text>.", "search <text>"),
+                Arguments.of(listOf("search", ""), "The text must not be blank.", "search <text>"),
+                Arguments.of(listOf("search", " "), "The text must not be blank.", "search <text>"),
+                Arguments.of(listOf("search", "two", "words"), "Unexpected argument: words", "search <text>"),
             )
     }
 }
