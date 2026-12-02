@@ -54,7 +54,7 @@ reading-list-cli remove abcd
 
 `search` matches a case-insensitive substring in a book's title or author and lists matches in queue order. Quote queries that contain spaces. Search scans the queue because the tag index only supports exact tag lookups; it cannot answer title or author substring queries.
 
-`stats` takes no options and prints one record per line as `<category> | <key> | <value>`. The first line is `total | books | <count>`, followed by one `status` line per state in the fixed order `to-read`, `reading`, `finished`, with `0` printed for any state that has no books. Tag lines follow as `tag | <name> | <count>`, ranked by count descending and then by tag name ascending so equal counts have a stable order. Tag names use the same escaping as `list` and `show`. An empty list still prints the four count lines and the single marker line `tag | no tags | 0`; a real tag always has a count of at least 1, so the marker never collides with a tag line.
+`stats` takes no options and prints one record per line as `<category> | <key> | <value>`. The first line is `total | books | <count>`, followed by one `status` line per state in the fixed order `to-read`, `reading`, `finished`, with `0` printed for any state that has no books. Tag lines follow as `tag | <name> | <count>`, ranked by count descending and then by tag name ascending so equal counts have a stable order. Tag names use the same escaping as `list` and `show`. When the list has no tags at all, whether it is empty or the books simply have none, the marker line `tag | no tags | 0` replaces the tag lines. `no tags` is a legal tag name, so scripts should detect the marker by its count of `0`, not by the key.
 
 A token starting with `-` is never read as a separate option value. Use `=` for a literal value such as `--tag=--fiction`. To add a title starting with `-`, put the options before `--`: `reading-list-cli add --author "Writer" -- "-Notes"`.
 
@@ -74,7 +74,7 @@ The CLI keeps parsing and execution separate: the command table declares each op
 
 ## Tests and reports
 
-`build` runs JUnit 5 tests and ktlint checks, and generates the JaCoCo report. The current build passes 112 tests with zero ktlint findings. JaCoCo reports 98.5% overall line coverage (445/452), 98.4% CLI package line coverage (239/243), 100% domain line coverage (108/108), and 98.0% storage line coverage (98/100).
+`build` runs JUnit 5 tests and ktlint checks, and generates the JaCoCo report. The current build passes 115 tests with zero ktlint findings. JaCoCo reports 98.5% overall line coverage (445/452), 98.4% CLI package line coverage (241/245), 100% domain line coverage (106/106), and 98.0% storage line coverage (98/100).
 
 - Tests: `build/reports/tests/test/index.html`
 - Static analysis: `build/reports/ktlint/`

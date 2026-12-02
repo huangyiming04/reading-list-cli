@@ -35,6 +35,6 @@ Record decisions, why they were made, and what was verified.
 ## 2026-12-02: Statistics and tag ranking
 
 - Ranked tags by count descending and then by name ascending. Equal counts otherwise follow map or insertion order, which changes as books are edited; the second key makes the output deterministic and safe to assert.
-- Printed zero-count rows and a fixed `tag | no tags | 0` marker for an empty list. A uniform shape means scripts can parse the same columns in every state, and the marker cannot collide with a real tag because tag counts are never zero.
+- Printed zero-count rows and a fixed `tag | no tags | 0` marker whenever the list has no tags, which includes an empty list and a non-empty list whose books have none. A uniform shape means scripts can parse the same columns in every state, and the marker is detected by its count of `0` because `no tags` is itself a legal tag name.
 - Gave `stats` no filter options. It answers one question about the whole list, and filters would multiply the output format and the tests; `list` already covers filtering, and combining the two is a later decision rather than a baseline.
 - Counted statuses by walking the reading queue and took tag counts from the sizes of the inverted index groups, so statistics reuse the existing structures instead of re-scanning every book.
