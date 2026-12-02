@@ -16,13 +16,13 @@ data class Book private constructor(
 ) {
     internal fun withStatus(
         next: ReadingStatus,
-        at: Instant,
+        completionTime: Instant?,
     ): Book {
         if (next == status) return this
 
         require(status.canMoveTo(next)) { "Cannot change book $id from $status to $next." }
-        require(at >= addedAt) { "The status change cannot predate the addition of book $id." }
-        return copy(status = next, finishedAt = at.takeIf { next == ReadingStatus.FINISHED })
+        require(completionTime == null || completionTime >= addedAt) { "Completion cannot predate the addition of book $id." }
+        return copy(status = next, finishedAt = completionTime)
     }
 
     internal fun withTags(tags: Iterable<String>): Book = copy(tags = normalizeTags(tags))

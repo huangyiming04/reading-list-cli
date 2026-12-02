@@ -37,9 +37,9 @@ class JsonReadingListStoreTest {
         val toRead = list.add(title, "Example Author", listOf("Science", "Novel"), start)
         val reading = list.add("Reading", "Author", listOf("Novel"), start.plusSeconds(1))
         val finished = list.add("Finished", "Author", addedAt = start)
-        list.changeStatus(reading.id, ReadingStatus.READING, start.plusSeconds(1))
-        list.changeStatus(finished.id, ReadingStatus.READING, start.plusSeconds(2))
-        list.changeStatus(finished.id, ReadingStatus.FINISHED, start.plusSeconds(3))
+        list.changeStatus(reading.id, ReadingStatus.READING)
+        list.changeStatus(finished.id, ReadingStatus.READING)
+        list.finishReading(finished.id, start.plusSeconds(3))
 
         JsonReadingListStore(path).save(list)
         val restored = JsonReadingListStore(path).load()

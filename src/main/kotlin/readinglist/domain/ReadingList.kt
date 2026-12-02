@@ -25,11 +25,12 @@ class ReadingList {
     fun changeStatus(
         id: UUID,
         status: ReadingStatus,
-        at: Instant = Instant.now(),
-    ): Book {
-        val current = requireBook(id)
-        return replace(current, current.withStatus(status, at))
-    }
+    ): Book = if (status == ReadingStatus.FINISHED) finishReading(id) else updateStatus(id, status, null)
+
+    fun finishReading(
+        id: UUID,
+        finishedAt: Instant = Instant.now(),
+    ): Book = updateStatus(id, ReadingStatus.FINISHED, finishedAt)
 
     fun changeTags(
         id: UUID,
@@ -57,6 +58,15 @@ class ReadingList {
 
     // The tree keeps queue order across mutations, so listing does not sort the whole collection.
     fun readingQueue(): List<Book> = queue.toList()
+
+    private fun updateStatus(
+        id: UUID,
+        status: ReadingStatus,
+        completionTime: Instant?,
+    ): Book {
+        val current = requireBook(id)
+        return replace(current, current.withStatus(status, completionTime))
+    }
 
     private fun requireBook(id: UUID): Book = find(id) ?: throw NoSuchElementException("No book with id $id.")
 

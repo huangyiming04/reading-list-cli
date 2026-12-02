@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import java.util.UUID
@@ -63,33 +64,45 @@ class ReadingListTest {
     @Test
     fun `status changes advance one step and preserve id and completion time on retries`() {
         val book = list.add("Book", "Author", addedAt = start)
-        val started = list.changeStatus(book.id, ReadingStatus.READING, start.plusSeconds(1))
+        val started = list.changeStatus(book.id, ReadingStatus.READING)
         val finishedAt = start.plusSeconds(2)
-        val finished = list.changeStatus(book.id, ReadingStatus.FINISHED, finishedAt)
+        val finished = list.finishReading(book.id, finishedAt)
 
         assertEquals(ReadingStatus.READING, started.status)
         assertNull(started.finishedAt)
         assertEquals(book.id, finished.id)
         assertEquals(book.addedAt, finished.addedAt)
         assertEquals(finishedAt, finished.finishedAt)
-        assertEquals(finished, list.changeStatus(book.id, ReadingStatus.FINISHED, start.plusSeconds(3)))
+        assertEquals(finished, list.finishReading(book.id, start.plusSeconds(3)))
         assertEquals(finished, list.find(book.id))
     }
 
     @Test
-    fun `skips reversals and changes before addition are refused`() {
+    fun `skips reversals and completion before addition are refused`() {
         val book = list.add("Book", "Author", addedAt = start)
 
-        assertThrows(IllegalArgumentException::class.java) { list.changeStatus(book.id, ReadingStatus.FINISHED, start) }
-        assertThrows(IllegalArgumentException::class.java) {
-            list.changeStatus(book.id, ReadingStatus.READING, start.minusSeconds(1))
-        }
+        assertThrows(IllegalArgumentException::class.java) { list.changeStatus(book.id, ReadingStatus.FINISHED) }
         assertEquals(book, list.find(book.id))
-        list.changeStatus(book.id, ReadingStatus.READING, start)
-        assertThrows(IllegalArgumentException::class.java) { list.changeStatus(book.id, ReadingStatus.TO_READ, start) }
-        val finished = list.changeStatus(book.id, ReadingStatus.FINISHED, start)
-        assertThrows(IllegalArgumentException::class.java) { list.changeStatus(book.id, ReadingStatus.READING, start) }
+        val started = list.changeStatus(book.id, ReadingStatus.READING)
+        assertThrows(IllegalArgumentException::class.java) {
+            list.finishReading(book.id, start.minusSeconds(1))
+        }
+        assertEquals(started, list.find(book.id))
+        assertThrows(IllegalArgumentException::class.java) { list.changeStatus(book.id, ReadingStatus.TO_READ) }
+        val finished = list.finishReading(book.id, start)
+        assertThrows(IllegalArgumentException::class.java) { list.changeStatus(book.id, ReadingStatus.READING) }
         assertEquals(listOf(finished), list.readingQueue())
+    }
+
+    @Test
+    fun `requesting the finished state records a completion time by default`() {
+        val book = list.add("Book", "Author", addedAt = Instant.EPOCH)
+        list.changeStatus(book.id, ReadingStatus.READING)
+
+        val finished = list.changeStatus(book.id, ReadingStatus.FINISHED)
+
+        assertEquals(ReadingStatus.FINISHED, finished.status)
+        assertTrue(requireNotNull(finished.finishedAt) >= book.addedAt)
     }
 
     @Test
@@ -133,9 +146,9 @@ class ReadingListTest {
         val oldest = listOf(older.id, tied.id).sorted()
 
         assertEquals(oldest + newer.id, list.readingQueue().map(Book::id))
-        val reading = list.changeStatus(newer.id, ReadingStatus.READING, newer.addedAt)
+        val reading = list.changeStatus(newer.id, ReadingStatus.READING)
         assertEquals(listOf(reading.id) + oldest, list.readingQueue().map(Book::id))
-        list.changeStatus(newer.id, ReadingStatus.FINISHED, newer.addedAt)
+        list.finishReading(newer.id, newer.addedAt)
         assertEquals(oldest + newer.id, list.readingQueue().map(Book::id))
         list.remove(older.id)
         assertEquals(listOf(tied.id, newer.id), list.readingQueue().map(Book::id))
