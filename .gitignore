@@ -1,0 +1,31 @@
+# Gradle and compiler outputs
+.gradle/
+.kotlin/
+build/
+out/
+
+# IDE and machine-local configuration
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+local.properties
+.env
+.env.*
+!.env.example
+
+# Credentials and private keys
+credentials*.json
+secrets.properties
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+
+# OS metadata
+.DS_Store
+Thumbs.db
