@@ -12,6 +12,7 @@ import org.junit.jupiter.api.io.TempDir
 import readinglist.domain.Book
 import readinglist.domain.ReadingList
 import readinglist.domain.ReadingStatus
+import readinglist.domain.TagCount
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -22,6 +23,40 @@ class JsonReadingListStoreTest {
     lateinit var directory: Path
 
     private val start = Instant.parse("2026-12-02T10:00:00.123456789Z")
+
+    @Test
+    fun `tag counts stay aligned with book tags across edits and reloads`() {
+        val path = directory.resolve("reading-list.json")
+        val store = JsonReadingListStore(path)
+        val list = ReadingList()
+        assertTagCountsMatchBooks(list)
+
+        val kept = list.add("Kept", "Author", listOf("shared", "kept"), start)
+        assertTagCountsMatchBooks(list)
+        list.changeTags(kept.id, listOf("kept", "fresh"))
+        assertTagCountsMatchBooks(list)
+        list.add("Doomed", "Author", listOf("shared", "fresh"), start)
+        assertTagCountsMatchBooks(list)
+
+        store.save(list)
+        val restored = store.load()
+        assertTagCountsMatchBooks(restored)
+
+        restored.remove(kept.id)
+        assertTagCountsMatchBooks(restored)
+    }
+
+    private fun assertTagCountsMatchBooks(list: ReadingList) {
+        val fromBooks =
+            list
+                .readingQueue()
+                .flatMap { it.tags }
+                .groupingBy { it }
+                .eachCount()
+                .map { (tag, count) -> TagCount(tag, count) }
+                .sortedWith(compareByDescending<TagCount> { it.count }.thenBy { it.tag })
+        assertEquals(fromBooks, list.statistics().tagCounts)
+    }
 
     @Test
     fun `loads an empty list from a missing path without creating it`() {

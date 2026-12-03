@@ -40,6 +40,7 @@ reading-list-cli start abcd
 reading-list-cli finish abcd
 reading-list-cli retag abcd --add recommendation --remove classic
 reading-list-cli search "lantern archive"
+reading-list-cli stats
 reading-list-cli remove abcd
 ```
 
@@ -52,6 +53,8 @@ reading-list-cli remove abcd
 `list` shows one row per book in reading queue order. `--status` and `--tag` are optional. When both are supplied, a book must match both. Status names are `to-read`, `reading`, and `finished`, with any letter case. `TO-READ` works; `TO_READ` and `READ` do not.
 
 `search` matches a case-insensitive substring in a book's title or author and lists matches in queue order. Quote queries that contain spaces. Search scans the queue because the tag index only supports exact tag lookups; it cannot answer title or author substring queries.
+
+`stats` takes no options and prints one record per line as `<category> | <key> | <value>`. The first line is `total | books | <count>`, followed by one `status` line per state in the fixed order `to-read`, `reading`, `finished`, with `0` printed for any state that has no books. Tag lines follow as `tag | <name> | <count>`, ranked by count descending and then by tag name ascending so equal counts have a stable order. Tag names use the same escaping as `list` and `show`. When the list has no tags at all, whether it is empty or the books simply have none, the marker line `tag | no tags | 0` replaces the tag lines. `no tags` is a legal tag name, so scripts should detect the marker by its count of `0`, not by the key.
 
 A token starting with `-` is never read as a separate option value. Use `=` for a literal value such as `--tag=--fiction`. To add a title starting with `-`, put the options before `--`: `reading-list-cli add --author "Writer" -- "-Notes"`.
 
@@ -71,7 +74,7 @@ The CLI keeps parsing and execution separate: the command table declares each op
 
 ## Tests and reports
 
-`build` runs JUnit 5 tests and ktlint checks, and generates the JaCoCo report. The current build passes 103 tests with zero ktlint findings. JaCoCo reports 98.4% overall line coverage (418/425), 98.3% CLI package line coverage (229/233), 100% domain line coverage (91/91), and 98.0% storage line coverage (98/100).
+`build` runs JUnit 5 tests and ktlint checks, and generates the JaCoCo report. The current build passes 115 tests with zero ktlint findings. JaCoCo reports 98.5% overall line coverage (445/452), 98.4% CLI package line coverage (241/245), 100% domain line coverage (106/106), and 98.0% storage line coverage (98/100).
 
 - Tests: `build/reports/tests/test/index.html`
 - Static analysis: `build/reports/ktlint/`
@@ -83,7 +86,7 @@ The CLI keeps parsing and execution separate: the command table declares each op
 
 Books progress from `TO_READ` to `READING` to `FINISHED`. A book cannot skip a state or move backward. Starting to read takes no timestamp because the list only tracks addition and completion. Finishing records the current time by default; `finishReading` also accepts an explicit completion time, which cannot precede addition. Setting the current state again leaves the book and its timestamps unchanged.
 
-- The tag index maps normalized tags to book IDs, so a lookup reads only matching books. Editing tags or removing a book updates the affected index entries.
+- The tag index maps normalized tags to book IDs, so a lookup reads only matching books. Editing tags or removing a book updates the affected index entries. `stats` takes its tag counts from the sizes of these index groups instead of scanning every book's tags again.
 - A sorted tree keeps the reading queue in order: reading, to read, then finished. Within each state it lists the earliest additions first, with UUID as the final tie-breaker. Updates maintain the tree so listing the queue does not require sorting all the books again.
 
 `readinglist.storage` maps domain objects to separate versioned records. The store writes UTF-8 JSON with top-level `version` and `books` fields and ISO 8601 timestamps. Jackson Core checks JSON syntax and rejects duplicate keys before Kotlin serialization decodes the records. Loading rebuilds the in-memory indexes. The default file is `~/.reading-list-cli/reading-list.json`; pass another `Path` to `JsonReadingListStore` to change it.

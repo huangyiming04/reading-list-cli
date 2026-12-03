@@ -38,7 +38,8 @@ internal class CommandParserTest {
         assertTrue(general.usage.contains("\n  add <title>"))
         assertTrue(general.usage.contains("\n  list [--status"))
         assertTrue(general.usage.contains("\n  show <id>\n  remove <id>"))
-        assertTrue(general.usage.contains("\n  start <id>\n  finish <id>\n  $RETAG\n  search <text>"))
+        assertTrue(general.usage.contains("\n  start <id>\n  finish <id>\n  $RETAG\n  search <text>\n  stats"))
+        assertEquals(ParseResult.Help("Usage: reading-list-cli stats"), CommandParser.parse(listOf("stats", "--help")))
         assertEquals(ParseResult.Help("Usage: reading-list-cli show <id>"), CommandParser.parse(listOf("show", "--help")))
     }
 
@@ -87,6 +88,7 @@ internal class CommandParserTest {
                 ),
                 Arguments.of(listOf("search", "partial title"), Command.Search("partial title")),
                 Arguments.of(listOf("search", "--", "-notes"), Command.Search("-notes")),
+                Arguments.of(listOf("stats"), Command.Stats),
             )
 
         @JvmStatic
@@ -150,6 +152,8 @@ internal class CommandParserTest {
                 Arguments.of(listOf("search", ""), "The text must not be blank.", "search <text>"),
                 Arguments.of(listOf("search", " "), "The text must not be blank.", "search <text>"),
                 Arguments.of(listOf("search", "two", "words"), "Unexpected argument: words", "search <text>"),
+                Arguments.of(listOf("stats", "extra"), "Unexpected argument: extra", "stats"),
+                Arguments.of(listOf("stats", "--tag", "fiction"), "Unknown option: --tag", "stats"),
             )
     }
 }
