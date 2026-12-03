@@ -38,6 +38,11 @@ dependencies {
     implementation(libs.jackson.core)
     implementation(libs.kotlinx.serialization.json)
 
+    // Declared explicitly because repository metadata differs on where this lands:
+    // Maven's module metadata keeps it compile-only, POM resolution puts it on the
+    // runtime classpath too. Declaring it keeps the resolved graph identical in both
+    // setups, so one dependency lock state covers them all.
+    testImplementation(libs.apiguardian)
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
