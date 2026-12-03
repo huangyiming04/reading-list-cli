@@ -72,28 +72,29 @@ The default data file is `~/.reading-list-cli/reading-list.json` under the curre
 
 ## Architecture
 
-One command travels through four layers. Each layer does one job and hands its result upward; nothing reaches around the layer below it.
+One command travels from arguments to disk through four pieces. Control flows downward: the parser produces a command, the CLI executes it against the domain and the store, and the result lands in the file. The domain knows nothing about JSON, paths, or terminals, and the CLI is the only piece that connects the domain to storage.
 
 ```text
 argv
   |
   v
-CommandParser        tokens -> typed Command | help | usage error
-  |                  pure: no storage access, no printing
+CommandParser            tokens -> Command | help | usage error
+  |                      pure: no storage access, no printing
   v
-CliApplication       opens the store, runs the command, renders text,
-  |                  maps failures to exit codes 0/1/2
-  v
-ReadingList          validation, status transitions,
-  |                  tag index, reading queue
-  v
-JsonReadingListStore versioned JSON records, strict validation,
-  |                  temporary file + atomic replace
-  v
-~/.reading-list-cli/reading-list.json
+CliApplication           dispatches the command, renders text,
+  |                      maps failures to exit codes 0/1/2
+  |
+  +--> ReadingList           validation, status transitions,
+  |                          tag index, reading queue
+  |
+  +--> JsonReadingListStore  load/save, strict validation,
+                             temporary file + atomic replace
+                             |
+                             v
+                       ~/.reading-list-cli/reading-list.json
 ```
 
-The parser is a pure function over the argument list: it checks operand and option shapes and returns a sealed `Command`, a help request, or a usage error. It cannot touch a file or a stream, which is why its tests need no fixtures. The executor owns everything that touches the machine: it opens the store only after parsing succeeds, dispatches the command, renders output, and decides the exit code. The domain layer knows nothing about JSON, paths, or terminals. The storage layer translates domain objects to versioned records and back and guards the file on disk.
+The parser is a pure function over the argument list: it checks operand and option shapes and returns a sealed `Command`, a help request, or a usage error. It cannot touch a file or a stream, which is why its tests need no fixtures. The executor owns everything that touches the machine: it constructs the store only after parsing succeeds, dispatches the command, renders output, and decides the exit code. The domain layer enforces validation and state rules and owns the two structures below. The storage layer translates domain objects to records and guards the file on disk.
 
 ### Domain rules
 
@@ -103,13 +104,13 @@ Books progress from `TO_READ` to `READING` to `FINISHED`. A book cannot skip a s
 
 ### The two data structures
 
-The tag index maps each normalized tag to the set of book IDs carrying it. It answers `findByTag` and the tag part of `stats` without visiting unrelated books, and the size of each group is already the tag's count. The cost is memory proportional to tag memberships and a consistency obligation: every tag edit and every removal must update the index. That update is confined to one gate in `replace`, and a test compares index-derived counts against a walk of the books after each mutation so a one-sided update cannot survive.
+The tag index maps each normalized tag to the set of book IDs carrying it. It answers `findByTag` and the tag part of `stats` without visiting unrelated books, and the size of each group is already the tag's count. The cost is memory proportional to tag memberships and a consistency obligation: every mutation must keep the index aligned with each book's tags. Adding a book inserts its memberships, removing a book drops them, and a replacement removes the old memberships and inserts the new ones when the tags differ. A test compares index-derived counts against a walk of the books after each mutation so a one-sided update cannot survive.
 
-A sorted tree keeps the reading queue in final order at all times: reading first, then to read, then finished; within a state the earliest additions first, with UUID as the final tie-breaker. Listing never sorts, and `stats` counts statuses by walking this queue. The cost moves to writes: every add, status change, and removal re-inserts the book with comparisons. Cheap reads and stable order were worth more here than cheap writes, because a queue is read far more often than it changes.
+A sorted tree keeps the reading queue in final order at all times: reading first, then to read, then finished; within a state the earliest additions first, with UUID as the final tie-breaker. A plain queue listing needs no sorting, a tag-filtered listing sorts the matched subset into the same order, and `stats` counts statuses by walking this queue. The cost sits on the writes that move a book: adding one inserts it with comparisons, a status change removes and re-inserts it, and a tag edit does the same even when the queue position is unchanged. Removing a book only removes it. An idempotent `start` or `finish` returns before any of this happens, which is why repeating them does not rewrite the file. Cheap reads and stable order were worth more here than cheap writes, because a queue is read far more often than its ordering changes.
 
 ### Storage
 
-`readinglist.storage` maps domain objects to separate versioned records. The store writes UTF-8 JSON with top-level `version` and `books` fields and ISO 8601 timestamps. Jackson Core checks JSON syntax and rejects duplicate keys before Kotlin serialization decodes the records. Loading rebuilds the in-memory indexes. The default file is `~/.reading-list-cli/reading-list.json`; pass another `Path` to `JsonReadingListStore` to change it.
+`readinglist.storage` maps domain objects to separate records in a versioned file. The store writes UTF-8 JSON with top-level `version` and `books` fields and ISO 8601 timestamps. Jackson Core checks JSON syntax and rejects duplicate keys before Kotlin serialization decodes the records. Loading rebuilds the in-memory indexes. The default file is `~/.reading-list-cli/reading-list.json`; pass another `Path` to `JsonReadingListStore` to change it.
 
 A save checks the existing file before it writes and flushes a complete snapshot to a temporary file in the target directory. It then atomically replaces the target, or fails if the file system does not support atomic replacement. A missing file loads as an empty list. If the check finds invalid or unreadable data, the save fails and leaves the file in place. There is no lock between validation and replacement: another process can change the file in that window, and that change can be overwritten.
 
