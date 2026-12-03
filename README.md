@@ -70,7 +70,50 @@ Command results and explicit help go to standard output. Errors and the usage sh
 
 The default data file is `~/.reading-list-cli/reading-list.json` under the current user's home directory.
 
-The CLI keeps parsing and execution separate: the command table declares each operand and option, and maps validated arguments to a typed command. The executor handles storage, UUID resolution, and output.
+## Architecture
+
+One command travels through four layers. Each layer does one job and hands its result upward; nothing reaches around the layer below it.
+
+```text
+argv
+  |
+  v
+CommandParser        tokens -> typed Command | help | usage error
+  |                  pure: no storage access, no printing
+  v
+CliApplication       opens the store, runs the command, renders text,
+  |                  maps failures to exit codes 0/1/2
+  v
+ReadingList          validation, status transitions,
+  |                  tag index, reading queue
+  v
+JsonReadingListStore versioned JSON records, strict validation,
+  |                  temporary file + atomic replace
+  v
+~/.reading-list-cli/reading-list.json
+```
+
+The parser is a pure function over the argument list: it checks operand and option shapes and returns a sealed `Command`, a help request, or a usage error. It cannot touch a file or a stream, which is why its tests need no fixtures. The executor owns everything that touches the machine: it opens the store only after parsing succeeds, dispatches the command, renders output, and decides the exit code. The domain layer knows nothing about JSON, paths, or terminals. The storage layer translates domain objects to versioned records and back and guards the file on disk.
+
+### Domain rules
+
+`readinglist.domain` owns validation and reading rules without depending on the CLI or file storage. `ReadingList` gives each book a stable UUID. Titles and authors are trimmed and must not be blank. Entries are duplicates when both title and author match after Kotlin's locale-independent `lowercase()` conversion. Tags use the same conversion after trimming, are deduplicated, and must not be blank. This comparison is not full Unicode case folding: Greek final sigma and regular sigma can remain distinct.
+
+Books progress from `TO_READ` to `READING` to `FINISHED`. A book cannot skip a state or move backward. Starting to read takes no timestamp because the list only tracks addition and completion. Finishing records the current time by default; `finishReading` also accepts an explicit completion time, which cannot precede addition. Setting the current state again leaves the book and its timestamps unchanged.
+
+### The two data structures
+
+The tag index maps each normalized tag to the set of book IDs carrying it. It answers `findByTag` and the tag part of `stats` without visiting unrelated books, and the size of each group is already the tag's count. The cost is memory proportional to tag memberships and a consistency obligation: every tag edit and every removal must update the index. That update is confined to one gate in `replace`, and a test compares index-derived counts against a walk of the books after each mutation so a one-sided update cannot survive.
+
+A sorted tree keeps the reading queue in final order at all times: reading first, then to read, then finished; within a state the earliest additions first, with UUID as the final tie-breaker. Listing never sorts, and `stats` counts statuses by walking this queue. The cost moves to writes: every add, status change, and removal re-inserts the book with comparisons. Cheap reads and stable order were worth more here than cheap writes, because a queue is read far more often than it changes.
+
+### Storage
+
+`readinglist.storage` maps domain objects to separate versioned records. The store writes UTF-8 JSON with top-level `version` and `books` fields and ISO 8601 timestamps. Jackson Core checks JSON syntax and rejects duplicate keys before Kotlin serialization decodes the records. Loading rebuilds the in-memory indexes. The default file is `~/.reading-list-cli/reading-list.json`; pass another `Path` to `JsonReadingListStore` to change it.
+
+A save checks the existing file before it writes and flushes a complete snapshot to a temporary file in the target directory. It then atomically replaces the target, or fails if the file system does not support atomic replacement. A missing file loads as an empty list. If the check finds invalid or unreadable data, the save fails and leaves the file in place. There is no lock between validation and replacement: another process can change the file in that window, and that change can be overwritten.
+
+Use a regular file as the target. When the final path component is a symbolic link, loading follows the link but saving can replace the link itself rather than updating its target.
 
 ## Tests and reports
 
@@ -79,21 +122,6 @@ The CLI keeps parsing and execution separate: the command table declares each op
 - Tests: `build/reports/tests/test/index.html`
 - Static analysis: `build/reports/ktlint/`
 - Coverage: `build/reports/jacoco/test/html/index.html` and `build/reports/jacoco/test/jacocoTestReport.xml`
-
-## Domain and storage
-
-`readinglist.domain` owns validation and reading rules without depending on the CLI or file storage. `ReadingList` gives each book a stable UUID. Titles and authors are trimmed and must not be blank. Entries are duplicates when both title and author match after Kotlin's locale-independent `lowercase()` conversion. Tags use the same conversion after trimming, are deduplicated, and must not be blank. This comparison is not full Unicode case folding: Greek final sigma and regular sigma can remain distinct.
-
-Books progress from `TO_READ` to `READING` to `FINISHED`. A book cannot skip a state or move backward. Starting to read takes no timestamp because the list only tracks addition and completion. Finishing records the current time by default; `finishReading` also accepts an explicit completion time, which cannot precede addition. Setting the current state again leaves the book and its timestamps unchanged.
-
-- The tag index maps normalized tags to book IDs, so a lookup reads only matching books. Editing tags or removing a book updates the affected index entries. `stats` takes its tag counts from the sizes of these index groups instead of scanning every book's tags again.
-- A sorted tree keeps the reading queue in order: reading, to read, then finished. Within each state it lists the earliest additions first, with UUID as the final tie-breaker. Updates maintain the tree so listing the queue does not require sorting all the books again.
-
-`readinglist.storage` maps domain objects to separate versioned records. The store writes UTF-8 JSON with top-level `version` and `books` fields and ISO 8601 timestamps. Jackson Core checks JSON syntax and rejects duplicate keys before Kotlin serialization decodes the records. Loading rebuilds the in-memory indexes. The default file is `~/.reading-list-cli/reading-list.json`; pass another `Path` to `JsonReadingListStore` to change it.
-
-A save checks the existing file before it writes and flushes a complete snapshot to a temporary file in the target directory. It then atomically replaces the target, or fails if the file system does not support atomic replacement. A missing file loads as an empty list. If the check finds invalid or unreadable data, the save fails and leaves the file in place. There is no lock between validation and replacement: another process can change the file in that window, and that change can be overwritten.
-
-Use a regular file as the target. When the final path component is a symbolic link, loading follows the link but saving can replace the link itself rather than updating its target.
 
 ## Repository layout
 
