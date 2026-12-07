@@ -148,6 +148,10 @@ BRANCHING.md                Branch and review policy
 PROJECT_LOG.md              Project decisions
 ```
 
+## Use of AI assistance
+
+I maintained control over the overall direction. I defined the problem and its scope, and established the criteria that the work had to meet: a fresh clone of the codebase must pass all build and test processes; static analysis must report zero issues; and all changes must be merged into the `main` branch via pull requests (PRs). These decisions are documented in `PROJECT_LOG.md` and `BRANCHING.md`.
+
 ## References
 
 - [Gradle Wrapper](https://docs.gradle.org/9.7.1/userguide/gradle_wrapper.html) and [Gradle JaCoCo plugin](https://docs.gradle.org/9.7.1/userguide/jacoco_plugin.html)
