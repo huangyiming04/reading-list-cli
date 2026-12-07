@@ -21,3 +21,4 @@ Recorded from the pull request history (`gh pr list`, `gh pr view`). Review roun
 | `feature/cli-commands` | #2 | feat(cli): add command parsing and the first four commands | 1 (COMMENTED) | merged |
 | `feature/progress-and-filters` | #3 | feat(cli): add reading progress, tag maintenance and search | 1 (COMMENTED) | merged |
 | `feature/stats` | #4 | feat(cli): add whole-list statistics and tag ranking | 1 (COMMENTED) | merged |
+| `docs/ai-disclosure` | #6 | docs: state the criteria the project was held to | 1 (COMMENTED) | merged |
